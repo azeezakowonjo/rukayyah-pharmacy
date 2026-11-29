@@ -1,349 +1,343 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { supabase } from '../../lib/supabase';
+import { supabase } from '@/lib/supabaseClient';
+import {
+  Wifi,
+  WifiOff,
+  Download,
+  CheckCircle2,
+  XCircle,
+  Plus,
+  ShoppingCart,
+  FileText,
+  Package,
+} from 'lucide-react';
 
 interface Product {
   id: string;
+  sku: string;
   name: string;
+  generic_name: string | null;
   category: string;
+  requires_prescription: boolean;
   cost_price: number;
-  retail_price?: number;
-  stock: number;
-  requires_prescription?: boolean;
+  retail_price: number;
+  stock_qty: number;
+  reorder_level: number;
+  batch_number: string | null;
+  expiry_date: string | null;
 }
 
-interface PrescriptionRecord {
+interface Prescription {
   id: string;
-  patient_name?: string;
-  patient_phone?: string;
-  file_path?: string;
-  file_url?: string;
-  status: string;
-  notes?: string;
-  created_at?: string;
+  customer_name: string;
+  customer_phone: string;
+  file_url: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  pharmacist_notes: string | null;
+  created_at: string;
 }
 
 interface PosCartItem {
   product: Product;
-  quantity: number;
+  qty: number;
 }
 
-interface QueuedPosSale {
-  queueId: string;
-  createdAt: string;
-  customerName: string;
-  customerPhone: string;
-  paymentMethod: string;
-  items: { product_id: string; name: string; unit_price: number; quantity: number }[];
-  totalAmount: number;
+interface OfflinePosSale {
+  offline_ref: string;
+  customer_name: string;
+  customer_phone: string;
+  payment_gateway: 'POS_CASH_TRANSFER';
+  items: { product_id: string; quantity: number; unit_cost_price: number; unit_retail_price: number }[];
+  total_amount: number;
+  created_at: string;
 }
 
 const OFFLINE_QUEUE_KEY = 'rukayyah_pos_offline_queue_v1';
 
-export default function AdminPharmacyPage() {
+export default function AdminPosPage() {
   const [products, setProducts] = useState<Product[]>([]);
-  const [prescriptions, setPrescriptions] = useState<PrescriptionRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
   const [isOnline, setIsOnline] = useState(true);
-  const [queuedSales, setQueuedSales] = useState<QueuedPosSale[]>([]);
+  const [offlineQueue, setOfflineQueue] = useState<OfflinePosSale[]>([]);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
-  // Add / Price drug form (30% markup)
-  const [drugName, setDrugName] = useState('');
-  const [drugCategory, setDrugCategory] = useState('Antibiotics');
-  const [costPriceInput, setCostPriceInput] = useState('');
-  const [stockInput, setStockInput] = useState('20');
+  // Add Product Form State (30% Auto-Markup)
+  const [sku, setSku] = useState('');
+  const [name, setName] = useState('');
+  const [genericName, setGenericName] = useState('');
+  const [category, setCategory] = useState('Analgesics');
+  const [costPrice, setCostPrice] = useState('');
+  const [stockQty, setStockQty] = useState('25');
+  const [batchNumber, setBatchNumber] = useState('');
+  const [expiryDate, setExpiryDate] = useState('');
   const [requiresRx, setRequiresRx] = useState(false);
-  const [savingDrug, setSavingDrug] = useState(false);
 
-  // Walk-in POS state
-  const [posSearch, setPosSearch] = useState('');
+  // POS State
   const [posCart, setPosCart] = useState<PosCartItem[]>([]);
   const [posCustomerName, setPosCustomerName] = useState('Walk-in Customer');
-  const [posCustomerPhone, setPosCustomerPhone] = useState('');
-  const [posPaymentMethod, setPosPaymentMethod] = useState('Cash at Counter');
-  const [recordingSale, setRecordingSale] = useState(false);
+  const [posCustomerPhone, setPosCustomerPhone] = useState('+2348000000000');
 
-  const previewCost = Number(costPriceInput) || 0;
-  const previewRetailPrice = Math.round(previewCost * 1.3 * 100) / 100;
-  const previewProfit = Math.round((previewRetailPrice - previewCost) * 100) / 100;
+  const computedRetailPrice = useMemo(() => {
+    const cost = parseFloat(costPrice);
+    if (Number.isNaN(cost) || cost < 0) return 0;
+    return Number((cost * 1.3).toFixed(2));
+  }, [costPrice]);
 
-  const loadQueueFromStorage = useCallback(() => {
-    try {
-      const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) setQueuedSales(parsed);
-      }
-    } catch {
-      // Ignore storage read errors
-    }
-  }, []);
-
-  const saveQueueToStorage = (nextQueue: QueuedPosSale[]) => {
-    setQueuedSales(nextQueue);
-    try {
-      localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(nextQueue));
-    } catch {
-      // Ignore storage write errors
-    }
-  };
-
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [{ data: prodData, error: prodErr }, { data: rxData, error: rxErr }] =
-        await Promise.all([
-          supabase.from('products').select('*').order('name', { ascending: true }),
-          supabase
-            .from('prescriptions')
-            .select('*')
-            .order('created_at', { ascending: false }),
-        ]);
-
-      if (!prodErr && prodData) setProducts(prodData);
-      if (!rxErr && rxData) setPrescriptions(rxData);
-    } catch {
-      // Keep current state if network is unavailable
-    } finally {
-      setLoading(false);
-    }
+  const loadData = useCallback(async () => {
+    const [{ data: prodData }, { data: rxData }] = await Promise.all([
+      supabase.from('products').select('*').order('name', { ascending: true }),
+      supabase.from('prescriptions').select('*').order('created_at', { ascending: false }),
+    ]);
+    if (prodData) setProducts(prodData);
+    if (rxData) setPrescriptions(rxData);
   }, []);
 
   const syncOfflineQueue = useCallback(async () => {
-    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-    let currentQueue: QueuedPosSale[] = [];
-    try {
-      const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
-      currentQueue = raw ? JSON.parse(raw) : [];
-    } catch {
-      return;
-    }
-    if (!Array.isArray(currentQueue) || currentQueue.length === 0) return;
+    const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
+    const queue: OfflinePosSale[] = raw ? JSON.parse(raw) : [];
+    if (queue.length === 0) return;
 
-    const remaining: QueuedPosSale[] = [];
-    let syncedCount = 0;
-
-    for (const sale of currentQueue) {
-      const { error } = await supabase.from('orders').insert([
-        {
-          customer_name: sale.customerName,
-          customer_phone: sale.customerPhone,
-          delivery_address: '8/9 Sokoto Road, Beside Union Bank, Samaru, Zaria (Walk-in POS)',
-          delivery_zone: 'Walk-in Counter POS',
-          items: sale.items,
-          subtotal: sale.totalAmount,
+    const remaining: OfflinePosSale[] = [];
+    for (const sale of queue) {
+      const { data: orderRow, error: orderErr } = await supabase
+        .from('orders')
+        .insert({
+          order_ref: sale.offline_ref,
+          customer_name: sale.customer_name,
+          customer_phone: sale.customer_phone,
+          channel: 'POS_STORE',
+          delivery_zone: 'WALK_IN',
+          delivery_address: '8/9 Sokoto Road, Beside Union Bank, Samaru, Zaria',
+          subtotal_amount: sale.total_amount,
           delivery_fee: 0,
-          total_amount: sale.totalAmount,
-          payment_method: sale.paymentMethod,
+          total_amount: sale.total_amount,
+          payment_gateway: 'POS_CASH_TRANSFER',
           payment_status: 'PAID',
-          order_status: 'COMPLETED',
-        },
-      ]);
+          fulfilment_status: 'COMPLETED_POS',
+          stock_deducted: false,
+        })
+        .select('id')
+        .single();
 
-      if (error) {
+      if (orderErr || !orderRow) {
+        remaining.push(sale);
+        continue;
+      }
+
+      const itemsPayload = sale.items.map((it) => ({
+        order_id: orderRow.id,
+        product_id: it.product_id,
+        quantity: it.quantity,
+        unit_cost_price: it.unit_cost_price,
+        unit_retail_price: it.unit_retail_price,
+      }));
+
+      const { error: itemsErr } = await supabase.from('order_items').insert(itemsPayload);
+      if (itemsErr) {
         remaining.push(sale);
       } else {
-        syncedCount += 1;
+        // Re-trigger stock deduction after items are inserted
+        await supabase
+          .from('orders')
+          .update({ stock_deducted: false, payment_status: 'PAID' })
+          .eq('id', orderRow.id);
       }
     }
 
-    saveQueueToStorage(remaining);
-    if (syncedCount > 0) {
-      setStatusMessage(`Synced ${syncedCount} offline POS sale(s) to Supabase.`);
-      fetchData();
+    localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(remaining));
+    setOfflineQueue(remaining);
+    await loadData();
+    if (remaining.length === 0) {
+      setStatusMessage('Offline POS sales synced to Supabase and stock updated.');
     }
-  }, [fetchData]);
+  }, [loadData]);
 
   useEffect(() => {
-    loadQueueFromStorage();
-    fetchData();
+    const savedQueue = localStorage.getItem(OFFLINE_QUEUE_KEY);
+    if (savedQueue) setOfflineQueue(JSON.parse(savedQueue));
+    setIsOnline(typeof navigator !== 'undefined' ? navigator.onLine : true);
+    loadData();
 
-    const updateNetworkStatus = () => {
-      const online = typeof navigator !== 'undefined' ? navigator.onLine : true;
-      setIsOnline(online);
-      if (online) {
-        syncOfflineQueue();
-      }
+    const handleOnline = () => {
+      setIsOnline(true);
+      syncOfflineQueue();
     };
+    const handleOffline = () => setIsOnline(false);
 
-    updateNetworkStatus();
-    window.addEventListener('online', updateNetworkStatus);
-    window.addEventListener('offline', updateNetworkStatus);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
     return () => {
-      window.removeEventListener('online', updateNetworkStatus);
-      window.removeEventListener('offline', updateNetworkStatus);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
     };
-  }, [fetchData, loadQueueFromStorage, syncOfflineQueue]);
+  }, [loadData, syncOfflineQueue]);
 
-  const handleAddDrug = async (e: React.FormEvent) => {
+  const handleAddProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!drugName.trim() || previewCost <= 0) return;
-    setSavingDrug(true);
-    setStatusMessage(null);
+    const cost = parseFloat(costPrice);
+    const qty = parseInt(stockQty, 10);
+    if (!sku.trim() || !name.trim() || Number.isNaN(cost) || Number.isNaN(qty)) return;
 
-    const stockQty = Math.max(0, parseInt(stockInput, 10) || 0);
-    const computedRetail = Math.round(previewCost * 1.3 * 100) / 100;
-
-    try {
-      const { error } = await supabase.from('products').insert([
-        {
-          name: drugName.trim(),
-          category: drugCategory,
-          cost_price: previewCost,
-          retail_price: computedRetail,
-          price: computedRetail,
-          stock: stockQty,
-          requires_prescription: requiresRx,
-        },
-      ]);
-
-      if (error) {
-        setStatusMessage(`Could not save drug: ${error.message}`);
-      } else {
-        setStatusMessage(
-          `Saved "${drugName.trim()}" — Cost ₦${previewCost.toLocaleString()} → 30% Retail ₦${computedRetail.toLocaleString()}`
-        );
-        setDrugName('');
-        setCostPriceInput('');
-        setStockInput('20');
-        setRequiresRx(false);
-        fetchData();
-      }
-    } finally {
-      setSavingDrug(false);
-    }
-  };
-
-  const filteredPosProducts = useMemo(() => {
-    return products.filter((p) =>
-      p.name.toLowerCase().includes(posSearch.toLowerCase())
-    );
-  }, [products, posSearch]);
-
-  const addPosItem = (product: Product) => {
-    setPosCart((prev) => {
-      const existing = prev.find((c) => c.product.id === product.id);
-      if (existing) {
-        return prev.map((c) =>
-          c.product.id === product.id ? { ...c, quantity: c.quantity + 1 } : c
-        );
-      }
-      return [...prev, { product, quantity: 1 }];
+    const { error } = await supabase.from('products').insert({
+      sku: sku.trim().toUpperCase(),
+      name: name.trim(),
+      generic_name: genericName.trim() || null,
+      category,
+      cost_price: cost,
+      stock_qty: qty,
+      batch_number: batchNumber.trim() || null,
+      expiry_date: expiryDate || null,
+      requires_prescription: requiresRx,
     });
-  };
-
-  const posTotal = posCart.reduce((sum, item) => {
-    const unit =
-      item.product.retail_price ??
-      Math.round(Number(item.product.cost_price || 0) * 1.3 * 100) / 100;
-    return sum + unit * item.quantity;
-  }, 0);
-
-  const handleRecordPosSale = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (posCart.length === 0) return;
-    setRecordingSale(true);
-    setStatusMessage(null);
-
-    const formattedItems = posCart.map((item) => {
-      const unit =
-        item.product.retail_price ??
-        Math.round(Number(item.product.cost_price || 0) * 1.3 * 100) / 100;
-      return {
-        product_id: item.product.id,
-        name: item.product.name,
-        unit_price: unit,
-        quantity: item.quantity,
-      };
-    });
-
-    const salePayload: QueuedPosSale = {
-      queueId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      createdAt: new Date().toISOString(),
-      customerName: posCustomerName.trim() || 'Walk-in Customer',
-      customerPhone: posCustomerPhone.trim(),
-      paymentMethod: posPaymentMethod,
-      items: formattedItems,
-      totalAmount: posTotal,
-    };
-
-    try {
-      if (!navigator.onLine) {
-        saveQueueToStorage([...queuedSales, salePayload]);
-        setStatusMessage('Offline: POS sale queued locally and will sync automatically.');
-        setPosCart([]);
-        return;
-      }
-
-      const { error } = await supabase.from('orders').insert([
-        {
-          customer_name: salePayload.customerName,
-          customer_phone: salePayload.customerPhone,
-          delivery_address: '8/9 Sokoto Road, Beside Union Bank, Samaru, Zaria (Walk-in POS)',
-          delivery_zone: 'Walk-in Counter POS',
-          items: salePayload.items,
-          subtotal: salePayload.totalAmount,
-          delivery_fee: 0,
-          total_amount: salePayload.totalAmount,
-          payment_method: salePayload.paymentMethod,
-          payment_status: 'PAID',
-          order_status: 'COMPLETED',
-        },
-      ]);
-
-      if (error) {
-        saveQueueToStorage([...queuedSales, salePayload]);
-        setStatusMessage('Server unreachable: POS sale saved to offline queue.');
-      } else {
-        setStatusMessage(`POS sale of ₦${posTotal.toLocaleString()} recorded.`);
-        fetchData();
-      }
-      setPosCart([]);
-    } finally {
-      setRecordingSale(false);
-    }
-  };
-
-  const handlePrescriptionDecision = async (id: string, decision: 'APPROVED' | 'REJECTED') => {
-    setStatusMessage(null);
-    const { error } = await supabase
-      .from('prescriptions')
-      .update({ status: decision })
-      .eq('id', id);
 
     if (error) {
-      setStatusMessage(`Failed to update prescription: ${error.message}`);
+      setStatusMessage(`Error adding product: ${error.message}`);
     } else {
-      setStatusMessage(`Prescription marked ${decision}.`);
-      setPrescriptions((prev) =>
-        prev.map((rx) => (rx.id === id ? { ...rx, status: decision } : rx))
-      );
+      setSku('');
+      setName('');
+      setGenericName('');
+      setCostPrice('');
+      setBatchNumber('');
+      setExpiryDate('');
+      setRequiresRx(false);
+      setStatusMessage(`Added product with automatic 30% markup (₦${computedRetailPrice.toLocaleString()}).`);
+      await loadData();
+    }
+  };
+
+  const addToPosCart = (product: Product) => {
+    if (product.stock_qty <= 0) return;
+    setPosCart((prev) => {
+      const found = prev.find((i) => i.product.id === product.id);
+      if (found) {
+        if (found.qty >= product.stock_qty) return prev;
+        return prev.map((i) => (i.product.id === product.id ? { ...i, qty: i.qty + 1 } : i));
+      }
+      return [...prev, { product, qty: 1 }];
+    });
+  };
+
+  const posTotal = posCart.reduce((sum, item) => sum + item.product.retail_price * item.qty, 0);
+
+  const handlePosCheckout = async () => {
+    if (posCart.length === 0) return;
+    const sale: OfflinePosSale = {
+      offline_ref: `POS-${Date.now().toString().slice(-7)}`,
+      customer_name: posCustomerName.trim() || 'Walk-in Customer',
+      customer_phone: posCustomerPhone.trim() || '+2348000000000',
+      payment_gateway: 'POS_CASH_TRANSFER',
+      items: posCart.map((c) => ({
+        product_id: c.product.id,
+        quantity: c.qty,
+        unit_cost_price: c.product.cost_price,
+        unit_retail_price: c.product.retail_price,
+      })),
+      total_amount: posTotal,
+      created_at: new Date().toISOString(),
+    };
+
+    if (!isOnline) {
+      const updatedQueue = [...offlineQueue, sale];
+      localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(updatedQueue));
+      setOfflineQueue(updatedQueue);
+      setPosCart([]);
+      setStatusMessage(`Offline mode: Saved ${sale.offline_ref} locally. Will sync when online.`);
+      return;
+    }
+
+    const { data: orderRow, error: orderErr } = await supabase
+      .from('orders')
+      .insert({
+        order_ref: sale.offline_ref,
+        customer_name: sale.customer_name,
+        customer_phone: sale.customer_phone,
+        channel: 'POS_STORE',
+        delivery_zone: 'WALK_IN',
+        delivery_address: '8/9 Sokoto Road, Beside Union Bank, Samaru, Zaria',
+        subtotal_amount: sale.total_amount,
+        delivery_fee: 0,
+        total_amount: sale.total_amount,
+        payment_gateway: 'POS_CASH_TRANSFER',
+        payment_status: 'PAID',
+        fulfilment_status: 'COMPLETED_POS',
+        stock_deducted: false,
+      })
+      .select('id')
+      .single();
+
+    if (orderErr || !orderRow) {
+      setStatusMessage(`POS order error: ${orderErr?.message}`);
+      return;
+    }
+
+    await supabase.from('order_items').insert(
+      sale.items.map((it) => ({
+        order_id: orderRow.id,
+        product_id: it.product_id,
+        quantity: it.quantity,
+        unit_cost_price: it.unit_cost_price,
+        unit_retail_price: it.unit_retail_price,
+      }))
+    );
+
+    await supabase
+      .from('orders')
+      .update({ stock_deducted: false, payment_status: 'PAID' })
+      .eq('id', orderRow.id);
+
+    setPosCart([]);
+    setStatusMessage(`Completed POS sale ${sale.offline_ref} (₦${sale.total_amount.toLocaleString()}).`);
+    await loadData();
+  };
+
+  const handlePrescriptionStatus = async (
+    id: string,
+    status: 'APPROVED' | 'REJECTED',
+    notes: string
+  ) => {
+    const { error } = await supabase
+      .from('prescriptions')
+      .update({
+        status,
+        pharmacist_notes: notes || null,
+        reviewed_at: new Date().toISOString(),
+      })
+      .eq('id', id);
+
+    if (!error) {
+      setStatusMessage(`Prescription marked as ${status}.`);
+      await loadData();
     }
   };
 
   const exportInventoryCsv = () => {
     const headers = [
-      'ID',
+      'SKU',
       'Name',
+      'Generic Name',
       'Category',
       'Cost Price (NGN)',
-      '30% Retail Price (NGN)',
-      'Stock',
-      'Rx Required',
+      'Retail Price +30% (NGN)',
+      'Unit Markup (NGN)',
+      'Stock Qty',
+      'Batch',
+      'Expiry Date',
     ];
     const rows = products.map((p) => {
-      const cost = Number(p.cost_price || 0);
-      const retail = p.retail_price ?? Math.round(cost * 1.3 * 100) / 100;
+      const markup = (Number(p.retail_price) - Number(p.cost_price)).toFixed(2);
       return [
-        p.id,
-        `"${(p.name || '').replace(/"/g, '""')}"`,
-        `"${(p.category || '').replace(/"/g, '""')}"`,
-        cost,
-        retail,
-        p.stock,
-        p.requires_prescription ? 'Yes' : 'No',
+        p.sku,
+        `"${p.name.replace(/"/g, '""')}"`,
+        `"${(p.generic_name || '').replace(/"/g, '""')}"`,
+        p.category,
+        p.cost_price,
+        p.retail_price,
+        markup,
+        p.stock_qty,
+        p.batch_number || '',
+        p.expiry_date || '',
       ].join(',');
     });
 
@@ -352,10 +346,7 @@ export default function AdminPharmacyPage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute(
-      'download',
-      `rukayyah-pharmacy-inventory-${new Date().toISOString().slice(0, 10)}.csv`
-    );
+    link.setAttribute('download', `rukayyah-pharmacy-inventory-${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -363,316 +354,278 @@ export default function AdminPharmacyPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="bg-emerald-900 text-white shadow">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6">
+    <main className="min-h-screen bg-slate-100 text-slate-900 p-6">
+      <div className="max-w-7xl mx-auto space-y-6">
+        {/* Header Bar */}
+        <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-xl font-bold">
-              Rukayyah Pharmacy — Admin, 30% Pricing &amp; Counter POS
-            </h1>
-            <p className="text-xs text-emerald-200">
-              8/9 Sokoto Road, Beside Union Bank, Samaru, Zaria
+            <h1 className="text-xl font-bold">Rukayyah Pharmacy — Admin & Samaru POS</h1>
+            <p className="text-xs text-slate-500">
+              8/9 Sokoto Road, Beside Union Bank, Samaru, Zaria • Automatic 30% Markup & CSV Reporting
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-            <span
-              className={`rounded-full px-3 py-1 ${
-                isOnline ? 'bg-emerald-500 text-slate-950' : 'bg-amber-400 text-slate-950'
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                const next = !isOnline;
+                setIsOnline(next);
+                if (next) syncOfflineQueue();
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 border ${
+                isOnline
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                  : 'bg-amber-50 text-amber-900 border-amber-300'
               }`}
             >
-              {isOnline ? 'Online' : 'Offline Mode'}
-            </span>
-            <span className="rounded-full bg-emerald-800 px-3 py-1">
-              Queued POS Sales: {queuedSales.length}
-            </span>
-            {queuedSales.length > 0 && (
-              <button
-                type="button"
-                onClick={syncOfflineQueue}
-                className="rounded-full bg-white px-3 py-1 text-emerald-900 hover:bg-emerald-50"
-              >
-                Sync Now
-              </button>
-            )}
+              {isOnline ? <Wifi className="w-4 h-4" /> : <WifiOff className="w-4 h-4" />}
+              {isOnline ? 'POS Online' : `POS Offline (${offlineQueue.length} queued)`}
+            </button>
+
             <button
               type="button"
               onClick={exportInventoryCsv}
-              className="rounded-full border border-emerald-300 px-3 py-1 text-white hover:bg-emerald-800"
+              className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-slate-900 text-white hover:bg-slate-800 flex items-center gap-1.5"
             >
-              Export CSV
+              <Download className="w-4 h-4" />
+              Export Inventory CSV
             </button>
           </div>
         </div>
-      </header>
 
-      {statusMessage && (
-        <div className="border-b border-emerald-200 bg-emerald-50 px-4 py-2.5 text-center text-xs font-semibold text-emerald-950">
-          {statusMessage}
-        </div>
-      )}
+        {statusMessage && (
+          <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm px-4 py-3 rounded-xl">
+            {statusMessage}
+          </div>
+        )}
 
-      <main className="mx-auto grid max-w-7xl grid-cols-1 gap-8 px-4 py-8 lg:grid-cols-2 sm:px-6">
-        {/* 1. Add Drug with Automatic 30% Markup Preview */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-bold text-slate-900">
-            Add Inventory Item (30% Markup Preview)
-          </h2>
-          <p className="mt-1 text-xs text-slate-500">
-            Retail price automatically previews at cost_price × 1.30
-          </p>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Add Stock with 30% Markup */}
+          <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+            <h2 className="font-semibold text-base flex items-center gap-2">
+              <Package className="w-4 h-4 text-emerald-700" />
+              Add Inventory (30% Automatic Markup)
+            </h2>
 
-          <form onSubmit={handleAddDrug} className="mt-4 space-y-3">
-            <input
-              type="text"
-              required
-              placeholder="Drug / Product Name (e.g. Cefuroxime 500mg Tabs)"
-              value={drugName}
-              onChange={(e) => setDrugName(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
-            />
-            <div className="grid grid-cols-2 gap-3">
+            <form onSubmit={handleAddProduct} className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
               <input
                 type="text"
                 required
-                placeholder="Category"
-                value={drugCategory}
-                onChange={(e) => setDrugCategory(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+                value={sku}
+                onChange={(e) => setSku(e.target.value)}
+                placeholder="SKU (e.g., RUK-IBU-400)"
+                className="border border-slate-300 rounded-lg px-3 py-2"
               />
               <input
-                type="number"
+                type="text"
                 required
-                min="0"
-                step="0.01"
-                placeholder="Cost Price (₦)"
-                value={costPriceInput}
-                onChange={(e) => setCostPriceInput(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Product Name"
+                className="border border-slate-300 rounded-lg px-3 py-2"
               />
-            </div>
-
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs">
-              <div className="flex justify-between text-slate-700">
-                <span>Cost Price:</span>
-                <span className="font-semibold">₦{previewCost.toLocaleString()}</span>
-              </div>
-              <div className="mt-1 flex justify-between text-slate-700">
-                <span>30% Markup Amount:</span>
-                <span className="font-semibold text-emerald-800">
-                  +₦{previewProfit.toLocaleString()}
+              <input
+                type="text"
+                value={genericName}
+                onChange={(e) => setGenericName(e.target.value)}
+                placeholder="Generic Name (optional)"
+                className="border border-slate-300 rounded-lg px-3 py-2"
+              />
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="border border-slate-300 rounded-lg px-3 py-2"
+              >
+                <option value="Analgesics">Analgesics</option>
+                <option value="Antibiotics">Antibiotics</option>
+                <option value="Antimalarials">Antimalarials</option>
+                <option value="Hydration">Hydration</option>
+                <option value="Supplements">Supplements</option>
+              </select>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                required
+                value={costPrice}
+                onChange={(e) => setCostPrice(e.target.value)}
+                placeholder="Cost Price (₦)"
+                className="border border-slate-300 rounded-lg px-3 py-2"
+              />
+              <div className="border border-emerald-200 bg-emerald-50 rounded-lg px-3 py-2 flex items-center justify-between">
+                <span className="text-xs text-emerald-900">Retail (+30%):</span>
+                <span className="font-bold text-emerald-900">
+                  ₦{computedRetailPrice.toLocaleString()}
                 </span>
               </div>
-              <div className="mt-1.5 flex justify-between border-t border-emerald-200 pt-1.5 text-sm font-extrabold text-slate-900">
-                <span>Calculated Retail Price (× 1.30):</span>
-                <span>₦{previewRetailPrice.toLocaleString()}</span>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-4 pt-1">
-              <label className="flex items-center gap-2 text-xs text-slate-700">
-                <span>Opening Stock:</span>
-                <input
-                  type="number"
-                  min="0"
-                  value={stockInput}
-                  onChange={(e) => setStockInput(e.target.value)}
-                  className="w-24 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
-                />
-              </label>
-              <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+              <input
+                type="number"
+                min="0"
+                required
+                value={stockQty}
+                onChange={(e) => setStockQty(e.target.value)}
+                placeholder="Stock Qty"
+                className="border border-slate-300 rounded-lg px-3 py-2"
+              />
+              <input
+                type="text"
+                value={batchNumber}
+                onChange={(e) => setBatchNumber(e.target.value)}
+                placeholder="Batch Number"
+                className="border border-slate-300 rounded-lg px-3 py-2"
+              />
+              <input
+                type="date"
+                value={expiryDate}
+                onChange={(e) => setExpiryDate(e.target.value)}
+                className="border border-slate-300 rounded-lg px-3 py-2"
+              />
+              <label className="flex items-center gap-2 text-xs text-slate-700 px-1">
                 <input
                   type="checkbox"
                   checked={requiresRx}
                   onChange={(e) => setRequiresRx(e.target.checked)}
                 />
-                Prescription Required (Rx)
+                Requires Prescription (POM)
               </label>
-            </div>
 
-            <button
-              type="submit"
-              disabled={savingDrug}
-              className="w-full rounded-xl bg-emerald-700 py-2.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:bg-slate-300"
-            >
-              {savingDrug ? 'Saving Drug...' : 'Save Drug to Inventory'}
-            </button>
-          </form>
-        </section>
+              <button
+                type="submit"
+                className="sm:col-span-2 py-2.5 rounded-lg bg-emerald-800 text-white font-medium hover:bg-emerald-900 flex items-center justify-center gap-1.5"
+              >
+                <Plus className="w-4 h-4" />
+                Save Drug to Inventory
+              </button>
+            </form>
+          </section>
 
-        {/* 2. Offline-First Samaru Counter POS */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-bold text-slate-900">
-            Samaru Counter POS (Offline-Capable)
-          </h2>
-          <p className="mt-1 text-xs text-slate-500">
-            Records walk-in sales and queues locally if internet drops
-          </p>
+          {/* Samaru Store Offline-First POS */}
+          <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+            <h2 className="font-semibold text-base flex items-center gap-2">
+              <ShoppingCart className="w-4 h-4 text-emerald-700" />
+              Samaru Store Counter POS
+            </h2>
 
-          <input
-            type="text"
-            placeholder="Search drug for counter sale..."
-            value={posSearch}
-            onChange={(e) => setPosSearch(e.target.value)}
-            className="mt-4 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
-          />
-
-          <div className="mt-3 max-h-40 space-y-1.5 overflow-y-auto rounded-xl border border-slate-100 bg-slate-50 p-2">
-            {loading ? (
-              <p className="p-2 text-xs text-slate-400">Loading products...</p>
-            ) : filteredPosProducts.length === 0 ? (
-              <p className="p-2 text-xs text-slate-400">No matching drugs found.</p>
-            ) : (
-              filteredPosProducts.map((prod) => {
-                const unitPrice =
-                  prod.retail_price ??
-                  Math.round(Number(prod.cost_price || 0) * 1.3 * 100) / 100;
-                return (
-                  <div
-                    key={prod.id}
-                    className="flex items-center justify-between rounded-lg bg-white px-3 py-2 text-xs shadow-2xs"
-                  >
-                    <div>
-                      <p className="font-semibold text-slate-800">{prod.name}</p>
-                      <p className="text-slate-500">
-                        ₦{unitPrice.toLocaleString()} • Stock: {prod.stock}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => addPosItem(prod)}
-                      className="rounded-lg bg-emerald-700 px-3 py-1.5 font-semibold text-white hover:bg-emerald-800"
-                    >
-                      + Add
-                    </button>
-                  </div>
-                );
-              })
-            )}
-          </div>
-
-          <form onSubmit={handleRecordPosSale} className="mt-4 space-y-3">
-            <div className="space-y-1.5">
-              {posCart.map((item) => {
-                const unit =
-                  item.product.retail_price ??
-                  Math.round(Number(item.product.cost_price || 0) * 1.3 * 100) / 100;
-                return (
-                  <div
-                    key={item.product.id}
-                    className="flex items-center justify-between rounded-lg bg-slate-100 px-3 py-2 text-xs"
-                  >
-                    <span className="font-medium">
-                      {item.product.name} × {item.quantity}
-                    </span>
-                    <span className="font-bold">
-                      ₦{(unit * item.quantity).toLocaleString()}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
               <input
                 type="text"
-                placeholder="Customer Name"
                 value={posCustomerName}
                 onChange={(e) => setPosCustomerName(e.target.value)}
-                className="rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                placeholder="Customer Name"
+                className="border border-slate-300 rounded-lg px-3 py-1.5"
               />
               <input
                 type="text"
-                placeholder="Phone (Optional)"
                 value={posCustomerPhone}
                 onChange={(e) => setPosCustomerPhone(e.target.value)}
-                className="rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                placeholder="Customer Phone"
+                className="border border-slate-300 rounded-lg px-3 py-1.5"
               />
             </div>
 
-            <select
-              value={posPaymentMethod}
-              onChange={(e) => setPosPaymentMethod(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-            >
-              <option value="Cash at Counter">Cash at Counter</option>
-              <option value="POS Terminal / Card">POS Terminal / Card</option>
-              <option value="Bank Transfer">Bank Transfer</option>
-            </select>
-
-            <div className="flex items-center justify-between border-t border-slate-200 pt-3 text-sm font-extrabold">
-              <span>Counter Total:</span>
-              <span>₦{posTotal.toLocaleString()}</span>
+            <div className="max-h-40 overflow-y-auto border border-slate-200 rounded-lg divide-y text-sm">
+              {products.map((p) => (
+                <div key={p.id} className="px-3 py-2 flex items-center justify-between">
+                  <div>
+                    <p className="font-medium">{p.name}</p>
+                    <p className="text-xs text-slate-500">
+                      ₦{Number(p.retail_price).toLocaleString()} • Stock: {p.stock_qty}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={p.stock_qty <= 0}
+                    onClick={() => addToPosCart(p)}
+                    className="px-2.5 py-1 rounded bg-slate-900 text-white text-xs disabled:bg-slate-300"
+                  >
+                    + Add
+                  </button>
+                </div>
+              ))}
             </div>
 
-            <button
-              type="submit"
-              disabled={posCart.length === 0 || recordingSale}
-              className="w-full rounded-xl bg-slate-900 py-2.5 text-xs font-bold text-white hover:bg-slate-800 disabled:bg-slate-300"
-            >
-              {recordingSale ? 'Recording Sale...' : 'Complete Counter Sale'}
-            </button>
-          </form>
-        </section>
-
-        {/* 3. Prescription Review & Approval */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2">
-          <h2 className="text-lg font-bold text-slate-900">
-            Uploaded Prescriptions Queue
-          </h2>
-          <p className="mt-1 text-xs text-slate-500">
-            Review patient prescription uploads and approve or reject before dispensing
-          </p>
-
-          <div className="mt-4 space-y-3">
-            {prescriptions.length === 0 ? (
-              <p className="rounded-xl bg-slate-50 p-6 text-center text-xs text-slate-400">
-                No prescription records found yet.
-              </p>
-            ) : (
-              prescriptions.map((rx) => (
-                <div
-                  key={rx.id}
-                  className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 p-4 text-xs"
-                >
-                  <div>
-                    <p className="text-sm font-bold text-slate-900">
-                      {rx.patient_name || 'Patient'} •{' '}
-                      <span className="font-normal text-slate-600">
-                        {rx.patient_phone || 'No phone'}
-                      </span>
-                    </p>
-                    <p className="mt-1 text-slate-600">
-                      Status: <strong className="uppercase">{rx.status}</strong>
-                      {rx.notes ? ` — ${rx.notes}` : ''}
-                    </p>
-                    {(rx.file_url || rx.file_path) && (
-                      <p className="mt-1 font-mono text-[11px] text-slate-500">
-                        File: {rx.file_url || rx.file_path}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handlePrescriptionDecision(rx.id, 'APPROVED')}
-                      className="rounded-lg bg-emerald-700 px-3.5 py-2 font-semibold text-white hover:bg-emerald-800"
-                    >
-                      Approve
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handlePrescriptionDecision(rx.id, 'REJECTED')}
-                      className="rounded-lg bg-rose-600 px-3.5 py-2 font-semibold text-white hover:bg-rose-700"
-                    >
-                      Reject
-                    </button>
-                  </div>
+            <div className="border-t border-slate-100 pt-3 space-y-2 text-sm">
+              {posCart.map(({ product, qty }) => (
+                <div key={product.id} className="flex justify-between">
+                  <span>
+                    {product.name} × {qty}
+                  </span>
+                  <span className="font-medium">
+                    ₦{(product.retail_price * qty).toLocaleString()}
+                  </span>
                 </div>
-              ))
+              ))}
+              <div className="flex justify-between font-bold text-base pt-2">
+                <span>Counter Total</span>
+                <span>₦{posTotal.toLocaleString()}</span>
+              </div>
+              <button
+                type="button"
+                disabled={posCart.length === 0}
+                onClick={handlePosCheckout}
+                className="w-full py-2.5 rounded-lg bg-emerald-800 text-white font-medium hover:bg-emerald-900 disabled:bg-slate-300"
+              >
+                {isOnline ? 'Complete POS Sale' : 'Queue POS Sale Offline'}
+              </button>
+            </div>
+          </section>
+        </div>
+
+        {/* Prescription Review Queue */}
+        <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+          <h2 className="font-semibold text-base flex items-center gap-2">
+            <FileText className="w-4 h-4 text-emerald-700" />
+            Prescription Verification Queue ({prescriptions.length})
+          </h2>
+
+          <div className="divide-y text-sm">
+            {prescriptions.map((rx) => (
+              <div key={rx.id} className="py-3 flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <p className="font-semibold">
+                    {rx.customer_name} • <span className="text-slate-500">{rx.customer_phone}</span>
+                  </p>
+                  <a
+                    href={rx.file_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs text-emerald-700 underline"
+                  >
+                    View Uploaded Prescription File
+                  </a>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold px-2.5 py-1 rounded bg-slate-100">
+                    {rx.status}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handlePrescriptionStatus(rx.id, 'APPROVED', 'Verified by Pharmacist')
+                    }
+                    className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs flex items-center gap-1"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Approve
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handlePrescriptionStatus(rx.id, 'REJECTED', 'Unclear or incomplete prescription')
+                    }
+                    className="px-3 py-1.5 rounded-lg bg-rose-700 text-white text-xs flex items-center gap-1"
+                  >
+                    <XCircle className="w-3.5 h-3.5" /> Reject
+                  </button>
+                </div>
+              </div>
+            ))}
+            {prescriptions.length === 0 && (
+              <p className="text-sm text-slate-500 py-4">No prescriptions uploaded yet.</p>
             )}
           </div>
         </section>
-      </main>
-    </div>
+      </div>
+    </main>
   );
 }
