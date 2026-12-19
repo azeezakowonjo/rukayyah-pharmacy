@@ -50,7 +50,7 @@ export default function PosPage() {
 
     (async () => {
       try {
-        const res = await fetch(`${supabaseUrl}/rest/v1/inventory?select=*&limit=200`, {
+        const res = await fetch(`${supabaseUrl}/rest/v1/products?select=*&is_active=eq.true&limit=200`, {
           headers: {
             apikey: supabaseAnonKey,
             Authorization: `Bearer ${supabaseAnonKey}`,
