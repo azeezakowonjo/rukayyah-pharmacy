@@ -127,6 +127,9 @@ export default function PosPage() {
 
     setBasket((prev) => addToPosCart(prev, line));
     setPosQty(1);
+    setSearchQuery('');
+    setShowDropdown(false);
+    setPosId(undefined);
   };
 
   const updateLineQty = (medicineId: string, delta: number) => {
