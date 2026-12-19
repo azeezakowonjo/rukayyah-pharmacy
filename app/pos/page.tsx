@@ -151,7 +151,7 @@ export default function PosPage() {
   const canCommitSale =
     basket.length > 0 &&
     paymentConfirmed &&
-    paymentReference.trim().length >= 2 &&
+    paymentReference.trim().length >= 4 &&
     !submitting;
 
   const handleRecordPosSale = async (e: React.FormEvent) => {
@@ -167,8 +167,8 @@ export default function PosPage() {
       setErrorMessage('Confirm payment receipt before committing the POS sale.');
       return;
     }
-    if (paymentReference.trim().length < 2) {
-      setErrorMessage('Enter a valid transfer/terminal reference or cash receipt note (min 2 chars).');
+    if (paymentReference.trim().length < 4) {
+      setErrorMessage('Enter a valid transfer/terminal reference or cash receipt note (min 4 chars).');
       return;
     }
 
@@ -180,7 +180,7 @@ export default function PosPage() {
         body: JSON.stringify({
           customerName: customerName.trim() || 'Walk-in Counter Sale',
           customerPhone: customerPhone.trim() || 'POS-COUNTER',
-          paymentGateway,
+          paymentGateway: paymentGateway === 'BANK_TRANSFER' || paymentGateway === 'POS' || paymentGateway === 'CASH' ? 'POS_TERMINAL_TRANSFER' : paymentGateway,
           paymentReference: paymentReference.trim(),
           paymentConfirmed: true,
           pharmacistSignoff: posPharmacistRef.trim() || 'On-site Rx check',

@@ -2,9 +2,9 @@
 import { createClient } from '@supabase/supabase-js';
 
 const ALLOWED_GATEWAYS = new Set([
-  'BANK_TRANSFER',
-  'POS',
-  'CASH',
+  'POS_TERMINAL_TRANSFER',
+  'PAYSTACK',
+  'FLUTTERWAVE',
 ]);
 
 type PosItem = {
