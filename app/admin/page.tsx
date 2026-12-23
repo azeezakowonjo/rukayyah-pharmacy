@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 const SHOW_PHARMACIST_FINANCIALS = false;
 
@@ -96,10 +96,10 @@ const FALLBACK_PRESCRIPTIONS: PrescriptionRow[] = [
 ];
 
 const FALLBACK_ORDERS: OrderRow[] = [
-  { order_ref: 'RUK-8953', payment_status: 'PAID', fulfilment_status: 'DISPATCHED', channel: 'WEB', total_amount: 2560 },
-  { order_ref: 'RUK-2721', payment_status: 'PAID', fulfilment_status: 'DISPATCHED', channel: 'WEB', total_amount: 2560 },
-  { order_ref: 'RUK-5340', payment_status: 'PAID', fulfilment_status: 'DISPATCHED', channel: 'WEB', total_amount: 2560 },
-  { order_ref: 'RUK-1949', payment_status: 'PAID', fulfilment_status: 'DISPATCHED', channel: 'WEB', total_amount: 2560 },
+  { order_ref: 'RUK-8953', payment_status: 'PAID', fulfilment_status: 'OUT_FOR_DELIVERY', channel: 'WEB', total_amount: 2560 },
+  { order_ref: 'RUK-2721', payment_status: 'PAID', fulfilment_status: 'OUT_FOR_DELIVERY', channel: 'WEB', total_amount: 2560 },
+  { order_ref: 'RUK-5340', payment_status: 'PAID', fulfilment_status: 'OUT_FOR_DELIVERY', channel: 'WEB', total_amount: 2560 },
+  { order_ref: 'RUK-1949', payment_status: 'PAID', fulfilment_status: 'OUT_FOR_DELIVERY', channel: 'WEB', total_amount: 2560 },
 ];
 
 export default function PharmacistAdminPage() {
@@ -284,7 +284,7 @@ try {
       orders.filter(
         (o) =>
           (o.payment_status || '').toUpperCase() === 'PAID' &&
-          !['DISPATCHED', 'DELIVERED', 'COMPLETED'].includes(
+          !['DISPATCHED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'COMPLETED', 'COMPLETED_POS'].includes(
             (o.fulfilment_status || '').toUpperCase()
           )
       ).length,
