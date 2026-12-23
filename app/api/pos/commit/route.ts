@@ -38,20 +38,27 @@ export async function POST(req: Request) {
     const paymentGateway = String(body.paymentGateway || "");
     const items = Array.isArray(body.items) ? body.items : [];
 
-    if (paymentReference.length < 4) {
+    if (paymentGateway !== "CASH" && paymentReference.length < 4) {
       return NextResponse.json({ error: "Invalid payment reference." }, { status: 400 });
     }
     if (items.length === 0) {
       return NextResponse.json({ error: "Basket is empty." }, { status: 400 });
     }
-    if (!["POS_TERMINAL_TRANSFER", "PAYSTACK", "FLUTTERWAVE"].includes(paymentGateway)) {
+    if (!["CASH", "POS_TERMINAL_TRANSFER", "PAYSTACK", "FLUTTERWAVE"].includes(paymentGateway)) {
       return NextResponse.json({ error: "Unsupported payment gateway." }, { status: 400 });
     }
 
-    const { data: existingOrder } = await supabase
+const normalizedRef = String(paymentReference || '').trim();
+const effectivePaymentReference =
+  normalizedRef ||
+  (paymentGateway === 'CASH'
+    ? `CASH-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`
+    : '');
+
+const { data: existingOrder } = await supabase
       .from("orders")
       .select("id, order_ref, total_amount, payment_status")
-      .eq("payment_reference", paymentReference)
+      .eq("payment_reference", effectivePaymentReference)
       .maybeSingle();
 
     if (existingOrder) {
@@ -116,7 +123,7 @@ export async function POST(req: Request) {
         delivery_fee: 0,
         total_amount: totalAmount,
         payment_gateway: paymentGateway,
-        payment_reference: paymentReference,
+        payment_reference: effectivePaymentReference,
         payment_status: "PAID",
         customer_name: String(body.customerName || "Walk-in Counter (Samaru)").trim(),
       })
@@ -159,4 +166,5 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }
+
 
