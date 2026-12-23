@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { Search, ShoppingCart, Trash2, ShieldCheck, AlertCircle } from 'lucide-react';
@@ -24,10 +24,14 @@ export default function PosPage() {
   const [showDropdown, setShowDropdown] = useState(false);
 
   const [posId, setPosId] = useState<string | undefined>(undefined);
-  const [posName, setPosName] = useState('Paracetamol 500mg');
-  const [posSku, setPosSku] = useState('RUK-PCM-500');
+  const selectedMed = useMemo(
+    () => catalog.find((m) => m.id === posId) ?? null,
+    [catalog, posId]
+  );
+  const [posName, setPosName] = useState('');
+  const [posSku, setPosSku] = useState('');
   const [posQty, setPosQty] = useState(1);
-  const [posAmount, setPosAmount] = useState(1200);
+  const [posAmount, setPosAmount] = useState(0);
   const [posRequiresRx, setPosRequiresRx] = useState(false);
 
   const [basket, setBasket] = useState<CartLine[]>([]);
@@ -64,14 +68,14 @@ export default function PosPage() {
           id: typeof r.id === 'string' ? r.id : undefined,
           sku: String(r.sku ?? `SKU-${idx + 1}`),
           name: String(r.name ?? r.medicine_name ?? r.sku ?? 'Medicine'),
-          price: Number(r.price ?? r.unit_price ?? 0) || 0,
+          price: Number(r.retail_price ?? r.price ?? r.unit_price ?? r.selling_price ?? r.price_ngn ?? 0) || 0,
           stock:
             typeof r.stock_qty === 'number'
               ? r.stock_qty
               : typeof r.stock === 'number'
                 ? r.stock
                 : undefined,
-          requires_rx: Boolean(r.requires_rx ?? false),
+          requires_rx: Boolean(r.requires_prescription ?? r.requires_rx ?? false),
         }));
         setCatalog(mapped);
       } catch {
@@ -99,17 +103,26 @@ export default function PosPage() {
     setPosId(item.id);
     setPosName(item.name);
     setPosSku(item.sku);
-    if (item.price > 0) setPosAmount(item.price);
+    setPosAmount(Number.isFinite(item.price) ? item.price : 0);
     setPosRequiresRx(Boolean(item.requires_rx));
     setSearchQuery(`${item.name} (${item.sku})`);
     setShowDropdown(false);
   };
 
   const handleAddToBasket = () => {
+    if (!selectedMed) {
+      setErrorMessage('Select a medicine/SKU before adding to the basket.');
+      return;
+    }
+    const catalogPrice = Number(selectedMed.price);
+    if (!Number.isFinite(catalogPrice) || catalogPrice <= 0) {
+      setErrorMessage('Selected medicine has no valid catalog price. Update pricing in Inventory.');
+      return;
+    }
     setErrorMessage(null);
     const cleanSku = posSku.trim();
     const qty = Math.max(1, Number(posQty) || 1);
-    const unitPrice = Math.max(0, Number(posAmount) || 0);
+    const unitPrice = catalogPrice;
 
     if (!cleanSku) {
       setErrorMessage('Select or enter a medicine SKU before adding to basket.');
@@ -126,7 +139,9 @@ export default function PosPage() {
     };
 
     setBasket((prev) => addToPosCart(prev, line));
+    setPosSku('');
     setPosQty(1);
+    setPosAmount(0);
     setSearchQuery('');
     setShowDropdown(false);
     setPosId(undefined);
@@ -316,14 +331,15 @@ export default function PosPage() {
               />
             </div>
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Unit Price (₦)</label>
-              <input
-                type="number"
-                min={1}
-                value={posAmount}
-                onChange={(e) => setPosAmount(Number(e.target.value))}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-300"
-              />
+              <label className="block font-bold text-slate-700 mb-1">Unit Price (₦) — Locked</label>
+              <div
+                aria-readonly="true"
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-100 font-semibold text-slate-800 select-none"
+              >
+                {selectedMed && Number(selectedMed.price) > 0
+                  ? `₦${Number(selectedMed.price).toLocaleString('en-NG')}`
+                  : '—'}
+              </div>
             </div>
           </div>
 

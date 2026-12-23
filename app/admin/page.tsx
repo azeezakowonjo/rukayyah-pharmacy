@@ -1,10 +1,11 @@
-'use client';
+﻿'use client';
 
 const SHOW_PHARMACIST_FINANCIALS = false;
 
 
 const SHOW_PHARMACIST_PRICING = false;
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import SamaruCounterPos, { type PosCatalogItem } from "@/components/pos/SamaruCounterPos";
 import {
   BadgeCheck,
   RefreshCw,
@@ -656,56 +657,26 @@ try {
         )}
 
         {activeTab === 'pos' && (
-          <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 max-w-lg">
-            <h2 className="font-extrabold text-slate-900">Samaru Counter POS</h2>
-            <form onSubmit={handleRecordPosSale} className="space-y-3 text-xs">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">SKU</label>
-                <input
-                  value={posSku}
-                  onChange={(e) => setPosSku(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Quantity</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={posQty}
-                    onChange={(e) => setPosQty(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Unit Price (₦)</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={posAmount}
-                    onChange={(e) => setPosAmount(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
-                  />
-                </div>
-              </div>
-                            <div>
-            <label className="block font-bold text-slate-700 mb-1">On-Site Pharmacist Supervision Note</label>
-            <input
-              value={posPharmacistRef}
-              onChange={(e) => setPosPharmacistRef(e.target.value)}
-              placeholder="e.g. Pharm. Shittu - verified on bench"
-              className="w-full px-3 py-2 rounded-xl border border-slate-300"
-            />
-          </div>
-<button
-                type="submit"
-                className="px-4 py-2.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-bold"
-              >
-                Record Walk-In Sale
-              </button>
-            </form>
-          </section>
+          <SamaruCounterPos
+            surface="ADMIN_TAB"
+            catalog={inventory.map((row) => {
+              const r = row as unknown as Record<string, unknown>;
+              return {
+                id: String(r.id ?? r.product_id ?? r.sku ?? ""),
+                sku: String(r.sku ?? ""),
+                name: String(r.name ?? r.product_name ?? r.sku ?? ""),
+                unitPrice: Number(r.unit_price ?? r.selling_price ?? r.price ?? 0),
+                stockQty: Number(r.stock_qty ?? r.quantity ?? r.stock ?? 0),
+                coldChainFee: Number(r.cold_chain_fee ?? 0),
+                requiresRx: Boolean(r.requires_rx ?? false),
+                pcn24InStoreOnly: Boolean(r.pcn24_in_store_only ?? false),
+              };
+            })}
+            onCommitted={() => {
+              void loadInventory();
+              void loadOrders();
+            }}
+          />
         )}
       </main>
     </div>

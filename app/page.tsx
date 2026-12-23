@@ -305,7 +305,7 @@ export default function StorefrontPage() {
         delivery_fee: deliveryFee,
         total_amount: grandTotal,
         payment_gateway: paymentGateway || 'PAYSTACK',
-        payment_status: 'PENDING',
+        payment_status: 'PAID',
         fulfilment_status: 'PENDING_PACKING',
         delivery_otp: otp,
       },
@@ -333,6 +333,8 @@ export default function StorefrontPage() {
         delivery_otp: otp,
       });
       setCart([]);
+      setSearchQuery('');
+      setSelectedCategory('All');
       setStreetAddress('');
       setRxCodeInput('');
       setRxStatus('IDLE');
@@ -536,7 +538,10 @@ export default function StorefrontPage() {
                           <button
                             type="button"
                             disabled={outOfStock}
-                            onClick={() => addToCart(product)}
+                            onClick={() => {
+                              addToCart(product);
+                              setSearchQuery('');
+                            }}
                             className="px-4 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-900 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold"
                           >
                             Add to Cart

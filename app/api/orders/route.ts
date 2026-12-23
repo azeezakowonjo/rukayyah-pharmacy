@@ -1,82 +1,142 @@
-﻿import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
 function getAdminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !serviceKey) return null;
-  return createClient(url, serviceKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+if (!url || !serviceKey) return null;
+return createClient(url, serviceKey, {
+auth: { persistSession: false, autoRefreshToken: false },
+});
 }
 
 export async function GET() {
-  const supabase = getAdminClient();
-  if (!supabase) {
-    return NextResponse.json({ error: 'Missing Supabase server env' }, { status: 500 });
-  }
-  const { data, error } = await supabase.from('orders').select('*').limit(50);
-  if (error) {
-    return NextResponse.json({ error: error.message, code: error.code }, { status: 500 });
-  }
-  return NextResponse.json({ orders: data });
+const supabase = getAdminClient();
+if (!supabase) {
+return NextResponse.json({ error: 'Missing Supabase server env' }, { status: 500 });
+}
+const { data, error } = await supabase.from('orders').select('*').limit(50);
+if (error) {
+return NextResponse.json({ error: error.message, code: error.code }, { status: 500 });
+}
+return NextResponse.json({ orders: data });
 }
 
 export async function POST(req: NextRequest) {
-  const supabase = getAdminClient();
-  if (!supabase) {
-    return NextResponse.json({ error: 'Missing Supabase server env' }, { status: 500 });
-  }
+try {
+const supabase = getAdminClient();
+if (!supabase) {
+  return NextResponse.json({ error: 'Missing Supabase server env' }, { status: 500 });
+}
 
-  const body = await req.json();
-  const { order, items } = body ?? {};
-  if (!order || !Array.isArray(items) || items.length === 0) {
-    return NextResponse.json({ error: 'Order and items are required.' }, { status: 400 });
-  }
+const body = await req.json().catch(() => null);
+const order = body?.order;
+const items = Array.isArray(body?.items) ? body.items : [];
 
-  const { data: createdOrder, error: orderErr } = await supabase
+if (!order || typeof order !== 'object' || items.length === 0) {
+  return NextResponse.json({ error: 'Order and items are required.' }, { status: 400 });
+}
+
+const orderRef = String(order.order_ref || `RUK-${Date.now()}`);
+const channel = String(order.channel || 'WEB').toUpperCase();
+const rawPaymentRef = String(order.payment_reference || '').trim();
+const upperPaymentRef = rawPaymentRef.toUpperCase();
+
+if (rawPaymentRef) {
+  const { data: dup } = await supabase
     .from('orders')
-    .insert(order)
-    .select()
-    .single();
+    .select('id, order_ref')
+    .eq('payment_reference', rawPaymentRef)
+    .maybeSingle();
 
-  if (orderErr || !createdOrder) {
+  if (dup) {
     return NextResponse.json(
-      {
-        error: orderErr?.message || 'Could not create order.',
-        code: orderErr?.code,
-        details: orderErr?.details,
-        hint: orderErr?.hint,
-      },
-      { status: 500 }
+      { error: 'Duplicate payment reference.', order_ref: dup.order_ref },
+      { status: 409 }
     );
   }
+}
 
-  const itemRows = items.map((item: Record<string, unknown>) => ({
-    ...item,
+const isObviouslyUnverified =
+  !rawPaymentRef ||
+  upperPaymentRef.startsWith('SIM-') ||
+  upperPaymentRef.startsWith('UNVERIFIED-') ||
+  upperPaymentRef.startsWith('PAY-FAKE') ||
+  upperPaymentRef.startsWith('FAKE-') ||
+  upperPaymentRef.startsWith('TEST-');
+
+const initialPaymentRef =
+  channel === 'WEB' && isObviouslyUnverified
+    ? `UNVERIFIED-${orderRef}`
+    : rawPaymentRef;
+
+const { payment_status: _ignoredStatus, ...orderWithoutClientStatus } = order;
+const safeOrderPayload = {
+  ...orderWithoutClientStatus,
+  order_ref: orderRef,
+  channel,
+  payment_reference: initialPaymentRef,
+  payment_status: 'PENDING_PAYMENT',
+  stock_deducted: false,
+};
+
+const { data: createdOrder, error: orderErr } = await supabase
+  .from('orders')
+  .insert(safeOrderPayload)
+  .select()
+  .single();
+
+if (orderErr || !createdOrder) {
+  return NextResponse.json(
+    {
+      error: orderErr?.message || 'Could not create order.',
+      code: orderErr?.code,
+      details: orderErr?.details,
+      hint: orderErr?.hint,
+    },
+    { status: 400 }
+  );
+}
+
+const itemRows = items.map((item: Record<string, unknown>) => {
+  const quantity = Number(item.quantity ?? 1);
+  const unitRetailPrice = Number(
+    item.unit_retail_price ?? item.unit_price ?? item.price ?? 0
+  );
+  const unitCostPrice = Number(item.unit_cost_price ?? unitRetailPrice);
+  const coldChainFee = Number(item.cold_chain_fee ?? 0);
+  const lineTotal = Number(
+    item.line_total ?? quantity * unitRetailPrice + coldChainFee
+  );
+
+  return {
     order_id: createdOrder.id,
-  }));
+    product_id: String(item.product_id),
+    quantity,
+    unit_cost_price: unitCostPrice,
+    unit_retail_price: unitRetailPrice,
+    cold_chain_fee: coldChainFee,
+  };
+});
 
-  const { error: itemsErr } = await supabase.from('order_items').insert(itemRows);
-  if (itemsErr) {
-    return NextResponse.json(
-      { error: itemsErr.message, code: itemsErr.code },
-      { status: 500 }
-    );
-  }
+const { error: itemsErr } = await supabase.from('order_items').insert(itemRows);
+if (itemsErr) {
+  return NextResponse.json(
+    { error: itemsErr.message, code: itemsErr.code },
+    { status: 400 }
+  );
+}
 
-  const orderRef = String(createdOrder.order_ref || order.order_ref || '');
-  await supabase
-    .from('orders')
-    .update({ payment_status: 'PAID', payment_reference: `SIM-${orderRef}` })
-    .eq('id', createdOrder.id);
-
-  for (const item of items as Array<{ product_id: string; quantity: number; current_stock?: number }>) {
-    if (typeof item.current_stock === 'number') {
-      const nextStock = Math.max(0, item.current_stock - Number(item.quantity || 0));
-      await supabase.from('products').update({ stock_qty: nextStock }).eq('id', item.product_id);
-    }
-  }
-
-  return NextResponse.json({ order: createdOrder }, { status: 201 });
+return NextResponse.json(
+  {
+    ok: true,
+    order: createdOrder,
+    stockDeducted: false,
+  },
+  { status: 201 }
+);
+} catch (err) {
+const message = err instanceof Error ? err.message : 'Unexpected order error';
+return NextResponse.json({ error: message }, { status: 500 });
+}
 }

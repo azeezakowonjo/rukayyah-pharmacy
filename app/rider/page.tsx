@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
 import {
@@ -56,11 +56,11 @@ export default function ZariaRiderPage() {
   const fetchZariaDispatches = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/orders');
+      const res = await fetch('/api/orders', { credentials: 'include' });
       if (res.ok) {
         const data = await res.json();
         const rows = Array.isArray(data.orders) ? data.orders : [];
-        const allowed = new Set(['READY_FOR_PICKUP', 'OUT_FOR_DELIVERY', 'DELIVERED']);
+        const allowed = new Set(['SEALED_READY', 'READY_FOR_PICKUP', 'OUT_FOR_DELIVERY', 'DELIVERED']);
         setOrders(
           rows.filter(
             (o: any) =>
@@ -277,7 +277,7 @@ export default function ZariaRiderPage() {
                       </span>
                       {job.cold_chain_required && (
                         <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-900 inline-flex items-center gap-1">
-                          <Snowflake className="w-3 h-3" /> Cold-Chain Gel Box (2°C–8°C)
+                          <Snowflake className="w-3 h-3" /> Cold-Chain Gel Box (28)
                         </span>
                       )}
                     </div>
