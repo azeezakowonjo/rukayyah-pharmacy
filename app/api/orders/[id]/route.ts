@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 
 const ALLOWED_TRANSITIONS: Record<string, string[]> = {
   READY_FOR_PICKUP: ['OUT_FOR_DELIVERY'],
+  SEALED_READY: ['OUT_FOR_DELIVERY'],
   OUT_FOR_DELIVERY: ['DELIVERED'],
 };
 
@@ -181,4 +182,3 @@ export async function PATCH(
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
-
