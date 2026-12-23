@@ -210,41 +210,21 @@ setStatusMessage(null);
 
 const reviewer = 'Pharm. Shittu Muhammed Tajudeen (PCN Reg: 023537)';
 const reviewedAt = new Date().toISOString();
-const endpoint = `${supabaseUrl}/rest/v1/prescriptions?rx_code=eq.${encodeURIComponent(rxCode)}`;
-const headers = {
-  apikey: supabaseAnonKey,
-  Authorization: `Bearer ${supabaseAnonKey}`,
-  'Content-Type': 'application/json',
-  Prefer: 'return=minimal',
-};
+const endpoint = `/api/prescriptions/${encodeURIComponent(rxCode)}`;
 
 try {
-  let res = await fetch(endpoint, {
+  const res = await fetch(endpoint, {
     method: 'PATCH',
-    headers,
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       status: nextStatus,
-      reviewed_by: reviewer,
-      reviewed_at: reviewedAt,
+      notes: `Reviewed by ${reviewer}`,
     }),
   });
 
   if (!res.ok) {
     const errText = await res.text();
-    if (res.status === 400 && /reviewed_by|reviewed_at|column/i.test(errText)) {
-      res = await fetch(endpoint, {
-        method: 'PATCH',
-        headers,
-        body: JSON.stringify({ status: nextStatus }),
-      });
-    } else {
-      throw new Error(errText || 'Failed to update prescription status.');
-    }
-  }
-
-  if (!res.ok) {
-    const retryText = await res.text();
-    throw new Error(retryText || 'Failed to update prescription status.');
+    throw new Error(errText || 'Failed to update prescription status.');
   }
 
   setPrescriptions((prev) =>
