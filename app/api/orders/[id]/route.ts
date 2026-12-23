@@ -1,8 +1,10 @@
-import { NextRequest, NextResponse } from 'next/server';
+﻿import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { createClient } from '@supabase/supabase-js';
 
 const ALLOWED_TRANSITIONS: Record<string, string[]> = {
+  PENDING_PACKING: ['SEALED_READY', 'READY_FOR_PICKUP'],
+  AWAITING_PACKING: ['SEALED_READY', 'READY_FOR_PICKUP'],
   READY_FOR_PICKUP: ['OUT_FOR_DELIVERY'],
   SEALED_READY: ['OUT_FOR_DELIVERY'],
   OUT_FOR_DELIVERY: ['DELIVERED'],
@@ -132,6 +134,9 @@ export async function PATCH(
     const updatePayload: Record<string, string> = {
       fulfilment_status: nextStatus,
     };
+    if (nextStatus === 'SEALED_READY') {
+      updatePayload.sealed_at = new Date().toISOString();
+    }
     if (nextStatus === 'OUT_FOR_DELIVERY') {
       updatePayload.dispatched_at = new Date().toISOString();
     }
@@ -182,3 +187,4 @@ export async function PATCH(
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
+

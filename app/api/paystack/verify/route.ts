@@ -67,11 +67,20 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ ok: false, error: updateErr.message }, { status: 500 });
     }
 
+    let stockResult: unknown = null;
+    if (order?.id) {
+      const { data: rpcData, error: rpcErr } = await supabase.rpc('deduct_order_stock_once', {
+        p_order_id: order.id,
+      });
+      stockResult = rpcErr ? { error: rpcErr.message } : rpcData;
+    }
+
     return NextResponse.json({
       ok: true,
       status: txStatus,
       reference,
       order,
+      stock: stockResult,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Verification error.';
