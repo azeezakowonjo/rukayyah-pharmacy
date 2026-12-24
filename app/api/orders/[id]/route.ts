@@ -1,4 +1,4 @@
-﻿import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { createClient } from '@supabase/supabase-js';
 
@@ -97,7 +97,7 @@ export async function PATCH(
     const supabase = getServiceClient();
     const { data: existing, error: fetchErr } = await supabase
       .from('orders')
-      .select('id, rider_id, fulfilment_status, delivery_otp, payment_status')
+      .select('id, rider_id, fulfilment_status, delivery_otp, payment_status, prescription_id')
       .eq('id', id)
       .single();
 
@@ -112,6 +112,21 @@ export async function PATCH(
     }
 
     const gatedStatuses = new Set(['SEALED_READY', 'OUT_FOR_DELIVERY', 'DELIVERED']);
+    const rxGatedStatuses = new Set(['SEALED_READY', 'READY_FOR_PICKUP', 'OUT_FOR_DELIVERY']);
+    if (rxGatedStatuses.has(nextStatus) && existing.prescription_id) {
+      const rxRef = String(existing.prescription_id).trim();
+      const { data: rxRow, error: rxErr } = await supabase
+        .from('prescriptions')
+        .select('id, rx_code, status')
+        .or(`id.eq.${rxRef},rx_code.eq.${rxRef}`)
+        .maybeSingle();
+      if (rxErr || !rxRow || String(rxRow.status || '').toUpperCase() !== 'APPROVED') {
+        return NextResponse.json(
+          { error: 'Prescription approval required: linked prescription must be APPROVED before sealing or dispatch.' },
+          { status: 409 }
+        );
+      }
+    }
     if (gatedStatuses.has(nextStatus) && String(existing.payment_status || '').toUpperCase() !== 'PAID') {
       return NextResponse.json(
         { error: 'Payment required: order must be PAID before sealing, dispatching, or delivering.' },

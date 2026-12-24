@@ -10,7 +10,7 @@ export async function POST(req: NextRequest) {
   }
 
   const res = NextResponse.json({ ok: true, role });
-  const opts = { httpOnly: true, sameSite: 'lax' as const, path: '/' };
+  const opts = { httpOnly: true, sameSite: 'lax' as const, path: '/', secure: process.env.NODE_ENV === 'production' };
 
   res.cookies.set('ruk_session', 'local-dev-session', opts);
   res.cookies.set('ruk_role', role, opts);
