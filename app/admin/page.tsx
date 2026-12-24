@@ -328,20 +328,23 @@ try {
     setStatusMessage(null);
 
     const ref = `POS-${Math.floor(1000 + Math.random() * 9000)}`;
-    const res = await fetch('/api/orders', {
+    const res = await fetch('/api/pos/commit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
       body: JSON.stringify({
         order_ref: ref,
-        customer_name: `Walk-in (${posSku} x${posQty}) [${posPharmacistRef.trim() || 'Supervised'}]`,
-          customer_phone: 'POS-COUNTER',
+        channel: 'POS',
+        payment_confirmed: true,
         payment_status: 'PAID',
         fulfilment_status: 'COMPLETED_POS',
-        channel: 'WEB',
-          payment_gateway: 'POS_TERMINAL_TRANSFER',
-          delivery_zone: 'WALK_IN',
-          delivery_address: '8/9 Sokoto Road, Beside Union Bank, Samaru, Zaria',
+        payment_gateway: 'POS_TERMINAL_TRANSFER',
+        delivery_zone: 'WALK_IN',
+        delivery_address: '8/9 Sokoto Road, Beside Union Bank, Samaru, Zaria',
+        customer_name: `Walk-in (${posSku} x${posQty}) [${posPharmacistRef.trim() || 'Supervised'}]`,
+        customer_phone: 'POS-COUNTER',
         total_amount: Number(posAmount) * Number(posQty),
+        items: [{ sku: posSku, quantity: Number(posQty), unit_price: Number(posAmount) }],
       }),
     });
 
