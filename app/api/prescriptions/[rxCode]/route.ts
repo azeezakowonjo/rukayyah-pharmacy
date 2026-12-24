@@ -1,4 +1,4 @@
-﻿import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { createClient } from '@supabase/supabase-js';
 
@@ -14,6 +14,32 @@ function getServiceClient() {
   return createClient(url, key, { auth: { persistSession: false } });
 }
 
+export async function GET(
+  _req: NextRequest,
+  context: { params: Promise<{ rxCode: string }> }
+) {
+  const { rxCode } = await context.params;
+  const cleanCode = decodeURIComponent(rxCode || '').trim();
+  if (!cleanCode) {
+    return NextResponse.json({ error: 'Missing rxCode.' }, { status: 400 });
+  }
+
+  const supabase = getServiceClient();
+  const { data, error } = await supabase
+    .from('prescriptions')
+    .select('id, rx_code, status, dispensed_order_ref')
+    .eq('rx_code', cleanCode)
+    .maybeSingle();
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+  if (!data) {
+    return NextResponse.json({ error: 'Prescription not found.' }, { status: 404 });
+  }
+
+  return NextResponse.json(data);
+}
 export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ rxCode: string }> }

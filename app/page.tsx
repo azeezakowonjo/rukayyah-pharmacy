@@ -229,13 +229,10 @@ export default function StorefrontPage() {
     setRxStatus('CHECKING');
     setRxMessage('Checking prescription status...');
 
-    const { data, error } = await supabase
-      .from('prescriptions')
-      .select('id, rx_code, status, dispensed_order_ref')
-      .eq('rx_code', cleanRx)
-      .maybeSingle();
+    const res = await fetch(`/api/prescriptions/${encodeURIComponent(cleanRx)}`);
+    const data = res.ok ? await res.json() : null;
 
-    if (error || !data) {
+    if (!res.ok || !data) {
       const msg = `No prescription found for ${cleanRx}.`;
       setRxStatus('MISSING');
       setRxMessage(msg);
