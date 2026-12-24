@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+﻿import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { createClient } from '@supabase/supabase-js';
 
@@ -44,7 +44,7 @@ export async function GET(
   if (!sessionToken || !role) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  if (!['MANAGER', 'PHARMACIST', 'RIDER', 'SALES'].includes(role)) {
+  if (!['MANAGER', 'RIDER', 'SALES', 'STAFF'].includes(role)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
@@ -81,7 +81,7 @@ export async function PATCH(
     if (!sessionToken || !role) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    if (!['MANAGER', 'PHARMACIST', 'RIDER'].includes(role)) {
+    if (!['MANAGER', 'RIDER', 'SALES', 'STAFF'].includes(role)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
@@ -202,4 +202,5 @@ export async function PATCH(
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
+
 

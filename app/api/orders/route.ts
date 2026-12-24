@@ -1,3 +1,4 @@
+﻿import { getAuthContext, stripFinancialFields } from '@/lib/authz';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
@@ -11,15 +12,35 @@ auth: { persistSession: false, autoRefreshToken: false },
 }
 
 export async function GET() {
-const supabase = getAdminClient();
-if (!supabase) {
-return NextResponse.json({ error: 'Missing Supabase server env' }, { status: 500 });
-}
-const { data, error } = await supabase.from('orders').select('*').limit(50);
-if (error) {
-return NextResponse.json({ error: error.message, code: error.code }, { status: 500 });
-}
-return NextResponse.json({ orders: data });
+  const auth = await getAuthContext();
+  if (auth instanceof NextResponse) return auth;
+
+  const supabase = getAdminClient();
+  if (!supabase) {
+    return NextResponse.json({ error: 'Missing Supabase server env' }, { status: 500 });
+  }
+
+  let query = supabase.from('orders').select('*').limit(50);
+  if (auth.role === 'RIDER') {
+    if (!auth.riderId) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+    query = query.eq('rider_id', auth.riderId);
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    return NextResponse.json({ error: error.message, code: error.code }, { status: 500 });
+  }
+
+  const rows = Array.isArray(data) ? data : [];
+  if (auth.role === 'PHARMACIST') {
+    return NextResponse.json({
+      orders: rows.map((row) => stripFinancialFields(row as Record<string, unknown>)),
+    });
+  }
+
+  return NextResponse.json({ orders: rows });
 }
 
 export async function POST(req: NextRequest) {
@@ -121,6 +142,7 @@ const itemRows = items.map((item: Record<string, unknown>) => {
 
 const { error: itemsErr } = await supabase.from('order_items').insert(itemRows);
 if (itemsErr) {
+  await supabase.from('orders').delete().eq('id', createdOrder.id);
   return NextResponse.json(
     { error: itemsErr.message, code: itemsErr.code },
     { status: 400 }
@@ -140,3 +162,4 @@ const message = err instanceof Error ? err.message : 'Unexpected order error';
 return NextResponse.json({ error: message }, { status: 500 });
 }
 }
+

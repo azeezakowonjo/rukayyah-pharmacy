@@ -103,7 +103,12 @@ const FALLBACK_ORDERS: OrderRow[] = [
 ];
 
 export default function PharmacistAdminPage() {
+  const [sessionRole, setSessionRole] = useState<string>('PHARMACIST');
   const [activeTab, setActiveTab] = useState<AdminTab>('prescriptions');
+  const isManager = sessionRole === 'MANAGER';
+  const canViewPrescriptions = sessionRole === 'MANAGER' || sessionRole === 'PHARMACIST';
+  const canUsePacking = sessionRole === 'MANAGER' || sessionRole === 'SALES' || sessionRole === 'STAFF';
+  const canUsePos = sessionRole === 'MANAGER' || sessionRole === 'SALES' || sessionRole === 'STAFF';
   const [prescriptions, setPrescriptions] = useState<PrescriptionRow[]>([]);
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [inventory, setInventory] = useState<InventoryRow[]>([]);
@@ -120,6 +125,20 @@ export default function PharmacistAdminPage() {
   const [posAmount, setPosAmount] = useState(1200);
   const [posPharmacistRef, setPosPharmacistRef] = useState('On-site Rx check');
 
+  useEffect(() => {
+    let active = true;
+    fetch('/api/auth/session', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data?.authenticated || !data?.role) return;
+        const role = String(data.role).toUpperCase();
+        setSessionRole(role);
+        if (role === 'SALES' || role === 'STAFF') setActiveTab('packing');
+        else setActiveTab('prescriptions');
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
   const loadPrescriptions = useCallback(async () => {
     if (!supabaseUrl || !supabaseAnonKey) {
       setPrescriptions(FALLBACK_PRESCRIPTIONS);
@@ -399,12 +418,13 @@ try {
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {SHOW_PHARMACIST_FINANCIALS && (<div className="bg-white rounded-2xl border border-slate-200 p-4">
+          {SHOW_PHARMACIST_FINANCIALS && isManager && (<div className="bg-white rounded-2xl border border-slate-200 p-4">
             <p className="text-xs text-slate-500">Paid Gross Sales</p>
             <p className="text-2xl font-extrabold text-slate-900 mt-1">
               ₦{paidGrossSales.toLocaleString('en-NG', { minimumFractionDigits: 2 })}
             </p>
-          </div>)}
+          </div>
+          )}
           <div className="bg-white rounded-2xl border border-slate-200 p-4">
             <p className="text-xs text-slate-500">Paid Orders Awaiting Dispatch</p>
             <p className="text-2xl font-extrabold text-emerald-700 mt-1">{awaitingDispatchCount}</p>
@@ -432,57 +452,29 @@ try {
         )}
 
         <nav className="flex flex-wrap gap-2 border-b border-slate-200 pb-3 text-xs font-bold">
-          <button
-            type="button"
-            onClick={() => setActiveTab('packing')}
-            className={`px-4 py-2 rounded-xl inline-flex items-center gap-1.5 ${
-              activeTab === 'packing'
-                ? 'bg-emerald-800 text-white'
-                : 'bg-white border border-slate-200 text-slate-700'
-            }`}
-          >
-            <PackageCheck className="w-4 h-4" />
-            Packing &amp; Seal Gate
-          </button>
-          {SHOW_PHARMACIST_PRICING && (<button
-            type="button"
-            onClick={() => setActiveTab('inventory')}
-            className={`px-4 py-2 rounded-xl inline-flex items-center gap-1.5 ${
-              activeTab === 'inventory'
-                ? 'bg-emerald-800 text-white'
-                : 'bg-white border border-slate-200 text-slate-700'
-            }`}
-          >
-            <Boxes className="w-4 h-4" />
-            Inventory (+30% Markup)
-          </button>)}
-          <button
-            type="button"
-            onClick={() => setActiveTab('pos')}
-            className={`px-4 py-2 rounded-xl inline-flex items-center gap-1.5 ${
-              activeTab === 'pos'
-                ? 'bg-emerald-800 text-white'
-                : 'bg-white border border-slate-200 text-slate-700'
-            }`}
-          >
-            <Store className="w-4 h-4" />
-            Samaru Counter POS
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('prescriptions')}
-            className={`px-4 py-2 rounded-xl inline-flex items-center gap-1.5 ${
-              activeTab === 'prescriptions'
-                ? 'bg-emerald-800 text-white'
-                : 'bg-white border border-slate-200 text-slate-700'
-            }`}
-          >
-            <FileText className="w-4 h-4" />
-            Prescriptions ({pendingRxCount})
-          </button>
+          {canUsePacking && (
+            <button type="button" onClick={() => setActiveTab('packing')} className={`px-4 py-2 rounded-xl inline-flex items-center gap-1.5 ${activeTab === 'packing' ? 'bg-emerald-800 text-white' : 'bg-white border border-slate-200 text-slate-700'}`}>
+              <PackageCheck className="w-4 h-4" /> Packing &amp; Seal Gate
+            </button>
+          )}
+          {isManager && (
+            <button type="button" onClick={() => setActiveTab('inventory')} className={`px-4 py-2 rounded-xl inline-flex items-center gap-1.5 ${activeTab === 'inventory' ? 'bg-emerald-800 text-white' : 'bg-white border border-slate-200 text-slate-700'}`}>
+              <Boxes className="w-4 h-4" /> Inventory (+30% Markup)
+            </button>
+          )}
+          {canUsePos && (
+            <button type="button" onClick={() => setActiveTab('pos')} className={`px-4 py-2 rounded-xl inline-flex items-center gap-1.5 ${activeTab === 'pos' ? 'bg-emerald-800 text-white' : 'bg-white border border-slate-200 text-slate-700'}`}>
+              <Store className="w-4 h-4" /> Samaru Counter POS
+            </button>
+          )}
+          {canViewPrescriptions && (
+            <button type="button" onClick={() => setActiveTab('prescriptions')} className={`px-4 py-2 rounded-xl inline-flex items-center gap-1.5 ${activeTab === 'prescriptions' ? 'bg-emerald-800 text-white' : 'bg-white border border-slate-200 text-slate-700'}`}>
+              <FileText className="w-4 h-4" /> Prescriptions ({pendingRxCount})
+            </button>
+          )}
         </nav>
 
-        {activeTab === 'prescriptions' && (
+        {canViewPrescriptions && activeTab === 'prescriptions' && (
           <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2 font-extrabold text-slate-900">
@@ -586,7 +578,7 @@ try {
           </section>
         )}
 
-        {activeTab === 'packing' && (
+        {canUsePacking && activeTab === 'packing' && (
           <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
             <h2 className="font-extrabold text-slate-900">
               Pre-Dispatch Tamper-Seal &amp; Cold-Chain Gate ({orders.length} total order(s))
@@ -597,7 +589,7 @@ try {
                   <div>
                     <p className="font-mono font-bold text-slate-900">{order.order_ref}</p>
                     <p className="text-slate-500">
-                      {order.channel || 'WEB'} • {order.payment_status || 'PAID'} •{' '}
+                      {order.channel || 'WEB'} • {order.payment_status || 'PENDING_PAYMENT'} •{' '}
                       {order.fulfilment_status || 'PENDING'}
                     </p>
                   </div>
@@ -610,7 +602,7 @@ try {
           </section>
         )}
 
-        {SHOW_PHARMACIST_PRICING && activeTab === 'inventory' && (
+        {isManager && activeTab === 'inventory' && (
           <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
             <h2 className="font-extrabold text-slate-900">Inventory (+30% Markup)</h2>
             {inventory.length === 0 ? (
@@ -636,7 +628,7 @@ try {
           </section>
         )}
 
-        {activeTab === 'pos' && (
+        {canUsePos && activeTab === 'pos' && (
           <SamaruCounterPos
             surface="ADMIN_TAB"
             catalog={inventory.map((row) => {
