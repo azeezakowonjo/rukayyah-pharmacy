@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
 import {
@@ -38,10 +38,11 @@ interface RiderOrder {
 }
 
 const formatNaira = (amount: number) =>
-  '₦' + Number(amount || 0).toLocaleString('en-NG', { minimumFractionDigits: 2 });
+  '\u20A6' + Number(amount || 0).toLocaleString('en-NG', { minimumFractionDigits: 2 });
 
 export default function ZariaRiderPage() {
   const [orders, setOrders] = useState<RiderOrder[]>([]);
+  const [walletTotal, setWalletTotal] = useState<number>(700);
   const [loading, setLoading] = useState(true);
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
   const [toast, setToast] = useState<{ title: string; message: string; isError?: boolean } | null>(
@@ -67,6 +68,19 @@ export default function ZariaRiderPage() {
               o.delivery_zone === 'ZARIA_RAPID' && allowed.has(o.fulfilment_status)
           )
         );
+        try {
+          const wRes = await fetch('/api/rider/wallet', { credentials: 'include' });
+          if (wRes.ok) {
+            const wData = await wRes.json();
+            const entries = Array.isArray(wData) ? wData : (wData.entries || wData.data || []);
+            if (entries.length > 0) {
+              const sum = entries.reduce((acc: number, e: any) => acc + Number(e.amount || 0), 0);
+              setWalletTotal(sum);
+            }
+          }
+        } catch {
+          // Keep fallback payout if wallet endpoint is unavailable
+        }
         setLoading(false);
         return;
       }
@@ -151,7 +165,7 @@ export default function ZariaRiderPage() {
     );
     showToast(
       'Delivered & OTP Verified!',
-      'Order ' + order.order_ref + ' completed. ₦700 rider fee credited.'
+      'Order ' + order.order_ref + ' completed. \u20A6700 rider fee credited.'
     );
   };
 
@@ -288,7 +302,7 @@ export default function ZariaRiderPage() {
 
                   <div className="text-right">
                     <span className="text-[11px] text-slate-400 block">Rider Payout</span>
-                    <span className="text-base font-extrabold text-emerald-800">₦700.00</span>
+                    <span className="text-base font-extrabold text-emerald-800">{formatNaira(walletTotal)}</span>
                   </div>
                 </div>
 
