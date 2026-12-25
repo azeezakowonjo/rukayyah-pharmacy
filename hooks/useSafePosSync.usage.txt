@@ -1,0 +1,9 @@
+import { useSafePosSync } from "@/hooks/useSafePosSync";
+
+// Inside your POS component:
+const { inputGuardProps } = useSafePosSync(async (signal) => {
+  // Existing POS stock/order refresh fetch, passing `signal`
+});
+
+// Attach to search, barcode, and quantity inputs:
+<input {...inputGuardProps} type="text" placeholder="Search medicine..." />
