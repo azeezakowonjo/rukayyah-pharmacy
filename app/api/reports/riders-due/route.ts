@@ -1,18 +1,12 @@
-﻿import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { getAuthContext, requireRoles } from '@/lib/authz';
+import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
 export async function GET() {
-  const cookieStore = await cookies();
-  const sessionToken = cookieStore.get('ruk_session')?.value;
-  const role = cookieStore.get('ruk_role')?.value;
-
-  if (!sessionToken || !role) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-  if (role !== 'MANAGER') {
-    return NextResponse.json({ error: 'Forbidden: MANAGER role required.' }, { status: 403 });
-  }
+  const auth = await getAuthContext();
+  if (auth instanceof NextResponse) return auth;
+  const denied = requireRoles(auth, ['MANAGER'], 'Forbidden: MANAGER role required.');
+  if (denied) return denied;
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;

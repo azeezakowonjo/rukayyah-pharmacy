@@ -1,20 +1,15 @@
-﻿import { NextRequest, NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { NextRequest, NextResponse } from 'next/server';
+import { getAuthContext, requireRoles } from '@/lib/authz';
 import { createClient } from '@supabase/supabase-js';
 
-const ALLOWED_POS_ROLES = new Set(['MANAGER', 'PHARMACIST', 'CASHIER']);
+const ALLOWED_POS_ROLES = ['MANAGER', 'PHARMACIST', 'STAFF'] as const;
 
 export async function POST(req: NextRequest) {
-  const cookieStore = await cookies();
-  const sessionToken = cookieStore.get('ruk_session')?.value;
-  const role = cookieStore.get('ruk_role')?.value;
-
-  if (!sessionToken || !role) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-  if (!ALLOWED_POS_ROLES.has(role)) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-  }
+  const auth = await getAuthContext();
+  if (auth instanceof NextResponse) return auth;
+  const role = auth.role;
+  const denied = requireRoles(auth, [...ALLOWED_POS_ROLES], 'Forbidden: POS commit requires MANAGER, PHARMACIST, or STAFF role.');
+  if (denied) return denied;
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;

@@ -1,5 +1,5 @@
-﻿import { NextRequest, NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { NextRequest, NextResponse } from 'next/server';
+import { getAuthContext, requireRoles } from '@/lib/authz';
 import { createClient } from '@supabase/supabase-js';
 
 function getServiceClient() {
@@ -10,18 +10,12 @@ function getServiceClient() {
 }
 
 export async function GET(req: NextRequest) {
-  const cookieStore = await cookies();
-  const sessionToken = cookieStore.get('ruk_session')?.value;
-  const role = cookieStore.get('ruk_role')?.value;
-  const cookieRiderId = cookieStore.get('ruk_rider_id')?.value;
-
-  if (!sessionToken || !role) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-  if (!['RIDER', 'MANAGER'].includes(role)) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-  }
-
+  const auth = await getAuthContext();
+  if (auth instanceof NextResponse) return auth;
+  const denied = requireRoles(auth, ['MANAGER', 'RIDER'], 'Forbidden: wallet access requires MANAGER or RIDER role.');
+  if (denied) return denied;
+  const role = auth.role;
+  const cookieRiderId = auth.riderId;
   const requestedRiderId = req.nextUrl.searchParams.get('riderId');
   const riderId = role === 'MANAGER' && requestedRiderId ? requestedRiderId : cookieRiderId;
   if (!riderId) {

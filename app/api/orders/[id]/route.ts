@@ -1,5 +1,5 @@
-﻿import { NextRequest, NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { NextRequest, NextResponse } from 'next/server';
+import { getAuthContext, requireRoles } from '@/lib/authz';
 import { createClient } from '@supabase/supabase-js';
 
 const ALLOWED_TRANSITIONS: Record<string, string[]> = {
@@ -36,17 +36,12 @@ export async function GET(
   _req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const cookieStore = await cookies();
-  const sessionToken = cookieStore.get('ruk_session')?.value;
-  const role = cookieStore.get('ruk_role')?.value;
-  const riderId = cookieStore.get('ruk_rider_id')?.value;
-
-  if (!sessionToken || !role) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-  if (!['MANAGER', 'RIDER', 'SALES', 'STAFF'].includes(role)) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-  }
+  const auth = await getAuthContext();
+  if (auth instanceof NextResponse) return auth;
+  const role = auth.role;
+  const riderId = auth.riderId;
+  const denied = requireRoles(auth, ['MANAGER', 'PHARMACIST', 'RIDER', 'STAFF']);
+  if (denied) return denied;
 
   const { id } = await context.params;
   const supabase = getServiceClient();
@@ -73,17 +68,12 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const cookieStore = await cookies();
-    const sessionToken = cookieStore.get('ruk_session')?.value;
-    const role = cookieStore.get('ruk_role')?.value;
-    const riderId = cookieStore.get('ruk_rider_id')?.value;
-
-    if (!sessionToken || !role) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-    if (!['MANAGER', 'RIDER', 'SALES', 'STAFF'].includes(role)) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    const auth = await getAuthContext();
+  if (auth instanceof NextResponse) return auth;
+  const role = auth.role;
+  const riderId = auth.riderId;
+  const denied = requireRoles(auth, ['MANAGER', 'PHARMACIST', 'RIDER', 'STAFF']);
+  if (denied) return denied;
 
     const { id } = await context.params;
     const body = await req.json();
