@@ -69,7 +69,7 @@ export default function ZariaRiderPage() {
           )
         );
         try {
-          const wRes = await fetch('/api/rider/wallet', { credentials: 'include' });
+          const wRes = await fetch('/api/rider/wallet?riderId=b37b8185-b901-48ec-bfd4-8f987dd3a7a2', { credentials: 'include' });
           if (wRes.ok) {
             const wData = await wRes.json();
             const entries = Array.isArray(wData) ? wData : (wData.entries || wData.data || []);
@@ -287,7 +287,7 @@ export default function ZariaRiderPage() {
                         </span>
                       )}
                       <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-900">
-                        PREPAID ({formatNaira(job.total_amount)})
+                        PREPAID — DO NOT COLLECT CASH
                       </span>
                       {job.cold_chain_required && (
                         <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-900 inline-flex items-center gap-1">
@@ -302,7 +302,7 @@ export default function ZariaRiderPage() {
 
                   <div className="text-right">
                     <span className="text-[11px] text-slate-400 block">Rider Payout</span>
-                    <span className="text-base font-extrabold text-emerald-800">{formatNaira(walletTotal)}</span>
+                    <span className="text-base font-extrabold text-emerald-800">{formatNaira(Math.round((Number((job as { delivery_fee?: number }).delivery_fee) || 1000) * 0.7))}</span>
                   </div>
                 </div>
 
@@ -325,7 +325,7 @@ export default function ZariaRiderPage() {
                   </div>
                 </div>
 
-                {job.fulfilment_status === 'READY_FOR_PICKUP' && (
+                {(job.fulfilment_status === 'SEALED_READY' || job.fulfilment_status === 'READY_FOR_PICKUP') && (
                   <button
                     type="button"
                     onClick={() => handleStartDelivery(job)}

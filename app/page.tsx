@@ -269,79 +269,78 @@ export default function StorefrontPage() {
 
     setSubmitting(true);
     try {
-      let prescriptionId: string | null = null;
-
-      if (hasPom) {
-        const check = await verifyPrescriptionCode(rxCodeInput);
-        if (!check.ok || !check.prescriptionId) {
-          showToast('Prescription Verification Failed', check.message, true);
-          setSubmitting(false);
-          return;
+      let prescriptionId: string | null = verifiedPrescriptionId;
+      const cleanRx = rxCodeInput.trim().toUpperCase();
+      if (cleanRx) {
+        const rxRes = await fetch(`/api/prescriptions/${encodeURIComponent(cleanRx)}`);
+        const rxJson = await rxRes.json().catch(() => ({}));
+        if (!rxRes.ok || !rxJson?.prescription) {
+          throw new Error(rxJson?.error || 'Prescription verification failed.');
         }
-        prescriptionId = check.prescriptionId;
+        prescriptionId = rxJson.prescription.id ?? null;
       }
 
       const orderRef = `RUK-${Math.floor(1000 + Math.random() * 8999)}`;
       const otp = String(Math.floor(1000 + Math.random() * 9000));
+      const selectedGateway = paymentGateway || 'PAYSTACK';
+      const cleanPhone = String(customerPhone || '').replace(/\D+/g, '') || 'customer';
+      const checkoutEmail = `${cleanPhone}@rukayyahpharmacy.com.ng`;
 
       const orderRes = await fetch('/api/orders', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      order: {
-        order_ref: orderRef,
-        customer_name: customerName.trim(),
-        customer_phone: customerPhone.trim(),
-        channel: 'WEB',
-        delivery_zone: deliveryZone,
-        delivery_address: `${selectedArea} ? ${streetAddress.trim()}`,
-        prescription_id: prescriptionId,
-        cold_chain_required: hasColdChain,
-        cold_chain_fee: coldChainFee,
-        subtotal_amount: subtotal,
-        delivery_fee: deliveryFee,
-        total_amount: grandTotal,
-        payment_gateway: paymentGateway || 'PAYSTACK',
-        payment_status: 'PAID',
-        fulfilment_status: 'PENDING_PACKING',
-        delivery_otp: otp,
-      },
-      items: cart.map((c) => ({
-        product_id: c.product.id,
-        quantity: c.qty,
-        current_stock: c.product.stock_qty,
-        unit_cost_price: c.product.cost_price,
-        unit_retail_price: c.product.retail_price,
-        cold_chain_fee: c.product.cold_chain_required
-          ? Number(c.product.cold_chain_fee || 0) * c.qty
-          : 0,
-      })),
-    }),
-  });
-
-  const orderJson = await orderRes.json();
-  if (!orderRes.ok || !orderJson?.order) {
-    throw new Error(orderJson?.error || 'Could not create order.');
-  }
-
-      setConfirmedOrder({
-        order_ref: orderRef,
-        total_amount: grandTotal,
-        delivery_otp: otp,
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          order_ref: orderRef,
+          prescription_id: prescriptionId,
+          order: {
+            customer_name: customerName.trim(),
+            customer_phone: customerPhone.trim(),
+            delivery_address: streetAddress.trim(),
+            total_amount: grandTotal,
+            payment_gateway: selectedGateway,
+            payment_status: 'PENDING_PAYMENT',
+            fulfilment_status: 'PENDING_PACKING',
+            delivery_zone: 'ZARIA_RAPID',
+            delivery_otp: otp,
+          },
+          items: cart.map((c) => ({
+            product_id: c.product.id,
+            product_name: c.product.name,
+            quantity: c.qty,
+            current_stock: c.product.stock_qty,
+            unit_cost_price: c.product.cost_price,
+            unit_retail_price: c.product.retail_price,
+            cold_chain_fee: c.product.cold_chain_required
+              ? Number(c.product.cold_chain_fee || 0) * c.qty
+              : 0,
+          })),
+        }),
       });
-      setCart([]);
-      setSearchQuery('');
-      setSelectedCategory('All');
-      setStreetAddress('');
-      setRxCodeInput('');
-      setRxStatus('IDLE');
-      setRxMessage('');
-      setVerifiedPrescriptionId(null);
-      fetchProducts();
+
+      const orderJson = await orderRes.json();
+      if (!orderRes.ok || !orderJson?.order?.id) {
+        throw new Error(orderJson?.error || 'Could not create order.');
+      }
+
+      const payRes = await fetch('/api/paystack/initialize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: checkoutEmail,
+          amountNgn: grandTotal,
+          orderId: orderJson.order.id,
+        }),
+      });
+
+      const payJson = await payRes.json();
+      if (!payRes.ok || !payJson?.authorization_url) {
+        throw new Error(payJson?.error || 'Could not initialize Paystack payment.');
+      }
+
+      window.location.assign(payJson.authorization_url);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Unable to process order.';
       showToast('Checkout Error', message, true);
-    } finally {
       setSubmitting(false);
     }
   };

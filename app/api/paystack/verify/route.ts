@@ -1,4 +1,4 @@
-﻿import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
 function getServiceClient() {
@@ -53,7 +53,12 @@ export async function GET(req: NextRequest) {
     }
 
     const supabase = getServiceClient();
-    const { data: order, error: updateErr } = await supabase
+    const txMeta = (payload?.data?.metadata ?? {}) as Record<string, unknown>;
+    const orderRefCandidate = String(
+      txMeta.order_ref || txMeta.orderRef || payload?.data?.order_ref || ''
+    ).trim();
+
+    let { data: order, error: updateErr } = await supabase
       .from('orders')
       .update({
         payment_status: 'PAID',
@@ -62,6 +67,21 @@ export async function GET(req: NextRequest) {
       .eq('payment_reference', reference)
       .select('id, order_ref, payment_status, fulfilment_status, total_amount')
       .maybeSingle();
+
+    if (!order && !updateErr && orderRefCandidate) {
+      const fallback = await supabase
+        .from('orders')
+        .update({
+          payment_status: 'PAID',
+          payment_reference: reference,
+          paid_at: new Date().toISOString(),
+        })
+        .eq('order_ref', orderRefCandidate)
+        .select('id, order_ref, payment_status, fulfilment_status, total_amount')
+        .maybeSingle();
+      order = fallback.data;
+      updateErr = fallback.error;
+    }
 
     if (updateErr) {
       return NextResponse.json({ ok: false, error: updateErr.message }, { status: 500 });

@@ -1,0 +1,666 @@
+'use client';
+
+const SHOW_PHARMACIST_FINANCIALS = false;
+
+
+const SHOW_PHARMACIST_PRICING = false;
+import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
+import SamaruCounterPos, { type PosCatalogItem } from "@/components/pos/SamaruCounterPos";
+import {
+  BadgeCheck,
+  RefreshCw,
+  Download,
+  FileText,
+  CheckCircle2,
+  XCircle,
+  ExternalLink,
+  PackageCheck,
+  Boxes,
+  Store,
+  AlertTriangle,
+  Share2,
+} from 'lucide-react';
+import { buildPrescriptionWhatsAppUrl } from '@/lib/prescriptionShare';
+
+const supabaseUrl =
+  typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_SUPABASE_URL
+    ? process.env.NEXT_PUBLIC_SUPABASE_URL.replace(/\/$/, '')
+    : '';
+const supabaseAnonKey =
+  typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    ? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    : '';
+
+type AdminTab = 'packing' | 'inventory' | 'pos' | 'prescriptions';
+
+interface PrescriptionRow {
+  id?: string;
+  rx_code: string;
+  patient_name: string;
+  patient_phone?: string | null;
+  prescriber_name: string;
+  prescriber_reg_no?: string | null;
+  hospital_address?: string | null;
+  file_url?: string | null;
+  notes?: string | null;
+  status: string;
+  dispensed_order_ref?: string | null;
+  expires_at?: string | null;
+  created_at?: string | null;
+}
+
+interface OrderRow {
+  id?: string;
+  order_ref: string;
+  customer_name?: string | null;
+  payment_status?: string | null;
+  fulfilment_status?: string | null;
+  channel?: string | null;
+  total_amount?: number | null;
+  created_at?: string | null;
+}
+
+interface InventoryRow {
+  id?: string;
+  sku: string;
+  name: string;
+  unit_cost?: number | null;
+  selling_price?: number | null;
+  stock_qty?: number | null;
+  expiry_date?: string | null;
+}
+
+const FALLBACK_PRESCRIPTIONS: PrescriptionRow[] = [
+  {
+    rx_code: 'RX-6965',
+    patient_name: 'Azeez Olatunji Akowonjo',
+    patient_phone: '07365402967',
+    prescriber_name: 'Kambai Adamu',
+    prescriber_reg_no: '6756',
+    hospital_address: 'ABUTH',
+    file_url: null,
+    status: 'PENDING_REVIEW',
+    expires_at: '2027-06-18',
+  },
+  {
+    rx_code: 'RX-4666',
+    patient_name: 'Azeez Olatunji Akowonjo',
+    patient_phone: '07365402967',
+    prescriber_name: 'Hajara Imam',
+    prescriber_reg_no: '67564',
+    hospital_address: 'ABUTH',
+    file_url: null,
+    status: 'PENDING_REVIEW',
+    expires_at: '2027-06-18',
+  },
+];
+
+const FALLBACK_ORDERS: OrderRow[] = [
+  { order_ref: 'RUK-8953', payment_status: 'PAID', fulfilment_status: 'OUT_FOR_DELIVERY', channel: 'WEB', total_amount: 2560 },
+  { order_ref: 'RUK-2721', payment_status: 'PAID', fulfilment_status: 'OUT_FOR_DELIVERY', channel: 'WEB', total_amount: 2560 },
+  { order_ref: 'RUK-5340', payment_status: 'PAID', fulfilment_status: 'OUT_FOR_DELIVERY', channel: 'WEB', total_amount: 2560 },
+  { order_ref: 'RUK-1949', payment_status: 'PAID', fulfilment_status: 'OUT_FOR_DELIVERY', channel: 'WEB', total_amount: 2560 },
+];
+
+export default function PharmacistAdminPage() {
+  const [sessionRole, setSessionRole] = useState<string>('PHARMACIST');
+  const [activeTab, setActiveTab] = useState<AdminTab>('prescriptions');
+  const isManager = sessionRole === 'MANAGER';
+  const canViewPrescriptions = sessionRole === 'MANAGER' || sessionRole === 'PHARMACIST';
+  const canUsePacking = sessionRole === 'MANAGER' || sessionRole === 'SALES' || sessionRole === 'STAFF';
+  const canUsePos = sessionRole === 'MANAGER' || sessionRole === 'SALES' || sessionRole === 'STAFF';
+  const [prescriptions, setPrescriptions] = useState<PrescriptionRow[]>([]);
+  const [orders, setOrders] = useState<OrderRow[]>([]);
+  const [inventory, setInventory] = useState<InventoryRow[]>([]);
+  const [nowMs, setNowMs] = useState<number | null>(null);
+
+  const [loading, setLoading] = useState(false);
+  const [updatingRxCode, setUpdatingRxCode] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Samaru Counter POS quick state
+  const [posSku, setPosSku] = useState('RUK-PCM-500');
+  const [posQty, setPosQty] = useState(1);
+  const [posAmount, setPosAmount] = useState(1200);
+  const [posPharmacistRef, setPosPharmacistRef] = useState('On-site Rx check');
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/auth/session', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data?.authenticated || !data?.role) return;
+        const role = String(data.role).toUpperCase();
+        setSessionRole(role);
+        if (role === 'SALES' || role === 'STAFF') setActiveTab('packing');
+        else setActiveTab('prescriptions');
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+  const loadPrescriptions = useCallback(async () => {
+    if (!supabaseUrl || !supabaseAnonKey) {
+      setPrescriptions(FALLBACK_PRESCRIPTIONS);
+      return;
+    }
+
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/prescriptions?select=*&order=created_at.desc.nullslast`,
+      {
+        headers: {
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${supabaseAnonKey}`,
+        },
+        cache: 'no-store',
+      }
+    );
+
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(`Failed to load prescriptions (${res.status}): ${text}`);
+    }
+
+    const rows = (await res.json()) as PrescriptionRow[];
+    setPrescriptions(Array.isArray(rows) ? rows : []);
+  }, []);
+
+  const loadOrders = useCallback(async () => {
+    if (!supabaseUrl || !supabaseAnonKey) {
+      setOrders(FALLBACK_ORDERS);
+      return;
+    }
+
+    const res = await fetch('/api/orders', { cache: 'no-store' });
+
+    if (!res.ok) {
+      setOrders(FALLBACK_ORDERS);
+      return;
+    }
+
+    const data = await res.json();
+    const rows = (Array.isArray(data.orders) ? data.orders : []) as OrderRow[];
+    setOrders(rows);
+  }, []);
+
+  const loadInventory = useCallback(async () => {
+    if (!supabaseUrl || !supabaseAnonKey) return;
+
+    const res = await fetch(`${supabaseUrl}/rest/v1/inventory?select=*`, {
+      headers: {
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${supabaseAnonKey}`,
+      },
+      cache: 'no-store',
+    });
+
+    if (res.ok) {
+      const rows = (await res.json()) as InventoryRow[];
+      setInventory(Array.isArray(rows) ? rows : []);
+    }
+  }, []);
+
+  const refreshingRef = useRef(false);
+  const refreshAll = useCallback(async () => {
+    if (refreshingRef.current) return;
+    refreshingRef.current = true;
+    try {
+    setLoading(true);
+    setErrorMessage(null);
+    try {
+      await Promise.all([loadPrescriptions(), loadOrders(), loadInventory()]);
+      setNowMs(Date.now());
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : 'Refresh failed.');
+    } finally {
+      setLoading(false);
+    }
+    } finally {
+      refreshingRef.current = false;
+    }
+  }, [loadInventory, loadOrders, loadPrescriptions]);
+
+  useEffect(() => {
+    void refreshAll();
+  }, [refreshAll]);
+
+  const handleUpdateRxStatus = async (rxCode: string, nextStatus: 'APPROVED' | 'REJECTED') => {
+if (!supabaseUrl || !supabaseAnonKey) {
+  setErrorMessage('Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY.');
+  return;
+}
+
+setUpdatingRxCode(rxCode);
+setErrorMessage(null);
+setStatusMessage(null);
+
+const reviewer = 'Pharm. Shittu Muhammed Tajudeen (PCN Reg: 023537)';
+const reviewedAt = new Date().toISOString();
+const endpoint = `/api/prescriptions/${encodeURIComponent(rxCode)}`;
+
+try {
+  const res = await fetch(endpoint, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      status: nextStatus,
+      notes: `Reviewed by ${reviewer}`,
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(errText || 'Failed to update prescription status.');
+  }
+
+  setPrescriptions((prev) =>
+    prev.map((row) =>
+      row.rx_code === rxCode
+        ? { ...row, status: nextStatus, reviewed_by: reviewer, reviewed_at: reviewedAt }
+        : row
+    )
+  );
+  setStatusMessage(`${rxCode} marked as ${nextStatus} by ${reviewer}.`);
+  await loadPrescriptions();
+} catch (err) {
+  setErrorMessage(err instanceof Error ? err.message : 'Unable to update prescription status.');
+} finally {
+  setUpdatingRxCode(null);
+}
+};
+
+  const pendingRxCount = useMemo(
+    () =>
+      prescriptions.filter(
+        (rx) => (rx.status || '').trim().toUpperCase() === 'PENDING_REVIEW'
+      ).length,
+    [prescriptions]
+  );
+
+  const paidGrossSales = useMemo(
+    () =>
+      orders
+        .filter((o) => (o.payment_status || 'PAID').toUpperCase() === 'PAID')
+        .reduce((sum, o) => sum + Number(o.total_amount || 0), 0),
+    [orders]
+  );
+
+  const awaitingDispatchCount = useMemo(
+    () =>
+      orders.filter(
+        (o) =>
+          (o.payment_status || '').toUpperCase() === 'PAID' &&
+          !['DISPATCHED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'COMPLETED', 'COMPLETED_POS'].includes(
+            (o.fulfilment_status || '').toUpperCase()
+          )
+      ).length,
+    [orders]
+  );
+
+  const lowOrExpiringCount = useMemo(() => {
+    if (nowMs === null) return 0;
+    const cutoff = nowMs + 90 * 24 * 60 * 60 * 1000;
+    return inventory.filter((item) => {
+      const lowStock = Number(item.stock_qty ?? 999) <= 5;
+      const expTime = item.expiry_date ? Date.parse(item.expiry_date) : NaN;
+      const expiringSoon = !Number.isNaN(expTime) && expTime <= cutoff;
+      return lowStock || expiringSoon;
+    }).length;
+  }, [inventory, nowMs]);
+
+  const exportCsv = (filename: string, rows: Array<Record<string, unknown>>) => {
+    const headers = rows.length ? Object.keys(rows[0]) : ['empty'];
+    const escape = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const csv = [
+      headers.map(escape).join(','),
+      ...rows.map((r) => headers.map((h) => escape(r[h])).join(',')),
+    ].join('\n');
+
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleRecordPosSale = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supabaseUrl || !supabaseAnonKey) {
+      setErrorMessage('Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY.');
+      return;
+    }
+    setErrorMessage(null);
+    setStatusMessage(null);
+
+    const ref = `POS-${Math.floor(1000 + Math.random() * 9000)}`;
+    const res = await fetch('/api/pos/commit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({
+        order_ref: ref,
+        channel: 'POS',
+        payment_confirmed: true,
+        payment_status: 'PAID',
+        fulfilment_status: 'COMPLETED_POS',
+        payment_gateway: 'POS_TERMINAL_TRANSFER',
+        delivery_zone: 'WALK_IN',
+        delivery_address: '8/9 Sokoto Road, Beside Union Bank, Samaru, Zaria',
+        customer_name: `Walk-in (${posSku} x${posQty}) [${posPharmacistRef.trim() || 'Supervised'}]`,
+        customer_phone: 'POS-COUNTER',
+        total_amount: Number(posAmount) * Number(posQty),
+        items: [{ sku: posSku, quantity: Number(posQty), unit_price: Number(posAmount) }],
+      }),
+    });
+
+    if (!res.ok) {
+      setErrorMessage(`POS insert failed (${res.status}): ${await res.text()}`);
+      return;
+    }
+    setStatusMessage(`Recorded counter sale ${ref}.`);
+    await loadOrders();
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-800">
+      <header className="bg-emerald-950 text-emerald-50 border-b border-emerald-800">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
+              <BadgeCheck className="w-4 h-4" />
+              <span>Pharm. Shittu Muhammed Tajudeen (PCN Reg: 023537) • Online</span>
+            </div>
+            <h1 className="text-xl font-extrabold text-white mt-0.5">
+              Superintendent Pharmacist Control Portal
+            </h1>
+            <p className="text-xs text-emerald-200/80">
+              Rukayyah Pharmacy • 8/9 Sokoto Road, Beside Union Bank, Samaru, Zaria
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+            <a
+              href="/"
+              className="px-3.5 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white"
+            >
+              Storefront
+            </a>
+            <button
+              type="button"
+              onClick={() => void refreshAll()}
+              disabled={loading}
+              className="px-3.5 py-2 rounded-xl bg-white text-slate-900 hover:bg-slate-100 inline-flex items-center gap-1.5"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+            {SHOW_PHARMACIST_PRICING && (<button
+              type="button"
+              onClick={() =>
+                exportCsv(
+                  'rukayyah-inventory.csv',
+                  inventory as unknown as Array<Record<string, unknown>>
+                )
+              }
+              className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white inline-flex items-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Inventory CSV
+            </button>)}
+            {SHOW_PHARMACIST_FINANCIALS && (<button
+              type="button"
+              onClick={() =>
+                exportCsv(
+                  'rukayyah-financials.csv',
+                  orders as unknown as Array<Record<string, unknown>>
+                )
+              }
+              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white inline-flex items-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Financial CSV
+            </button>)}
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {SHOW_PHARMACIST_FINANCIALS && isManager && (<div className="bg-white rounded-2xl border border-slate-200 p-4">
+            <p className="text-xs text-slate-500">Paid Gross Sales</p>
+            <p className="text-2xl font-extrabold text-slate-900 mt-1">
+              ₦{paidGrossSales.toLocaleString('en-NG', { minimumFractionDigits: 2 })}
+            </p>
+          </div>
+          )}
+          <div className="bg-white rounded-2xl border border-slate-200 p-4">
+            <p className="text-xs text-slate-500">Paid Orders Awaiting Dispatch</p>
+            <p className="text-2xl font-extrabold text-emerald-700 mt-1">{awaitingDispatchCount}</p>
+          </div>
+          <div className="bg-white rounded-2xl border border-slate-200 p-4">
+            <p className="text-xs text-slate-500">Pending Prescriptions</p>
+            <p className="text-2xl font-extrabold text-amber-600 mt-1">{pendingRxCount}</p>
+          </div>
+          <div className="bg-white rounded-2xl border border-slate-200 p-4">
+            <p className="text-xs text-slate-500">Low Stock / ≤90d Expiry</p>
+            <p className="text-2xl font-extrabold text-rose-600 mt-1">{lowOrExpiringCount}</p>
+          </div>
+        </section>
+
+        {statusMessage && (
+          <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-300 text-xs font-bold text-emerald-950">
+            {statusMessage}
+          </div>
+        )}
+        {errorMessage && (
+          <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-300 text-xs font-bold text-rose-950 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
+
+        <nav className="flex flex-wrap gap-2 border-b border-slate-200 pb-3 text-xs font-bold">
+          {canUsePacking && (
+            <button type="button" onClick={() => setActiveTab('packing')} className={`px-4 py-2 rounded-xl inline-flex items-center gap-1.5 ${activeTab === 'packing' ? 'bg-emerald-800 text-white' : 'bg-white border border-slate-200 text-slate-700'}`}>
+              <PackageCheck className="w-4 h-4" /> Packing &amp; Seal Gate
+            </button>
+          )}
+          {isManager && (
+            <button type="button" onClick={() => setActiveTab('inventory')} className={`px-4 py-2 rounded-xl inline-flex items-center gap-1.5 ${activeTab === 'inventory' ? 'bg-emerald-800 text-white' : 'bg-white border border-slate-200 text-slate-700'}`}>
+              <Boxes className="w-4 h-4" /> Inventory (+30% Markup)
+            </button>
+          )}
+          {canUsePos && (
+            <button type="button" onClick={() => setActiveTab('pos')} className={`px-4 py-2 rounded-xl inline-flex items-center gap-1.5 ${activeTab === 'pos' ? 'bg-emerald-800 text-white' : 'bg-white border border-slate-200 text-slate-700'}`}>
+              <Store className="w-4 h-4" /> Samaru Counter POS
+            </button>
+          )}
+          {canViewPrescriptions && (
+            <button type="button" onClick={() => setActiveTab('prescriptions')} className={`px-4 py-2 rounded-xl inline-flex items-center gap-1.5 ${activeTab === 'prescriptions' ? 'bg-emerald-800 text-white' : 'bg-white border border-slate-200 text-slate-700'}`}>
+              <FileText className="w-4 h-4" /> Prescriptions ({pendingRxCount})
+            </button>
+          )}
+        </nav>
+
+        {canViewPrescriptions && activeTab === 'prescriptions' && (
+          <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2 font-extrabold text-slate-900">
+                <FileText className="w-4 h-4 text-emerald-700" />
+                <h2>Prescription Review</h2>
+              </div>
+              <span className="text-xs text-slate-500 font-semibold">
+                {prescriptions.length} record(s) • {pendingRxCount} pending
+              </span>
+            </div>
+
+            <div className="space-y-3">
+              {prescriptions.map((rx) => {
+                const normalizedStatus = (rx.status || 'PENDING_REVIEW').trim().toUpperCase();
+                const isBusy = updatingRxCode === rx.rx_code;
+                const badgeClass =
+                  normalizedStatus === 'APPROVED' || normalizedStatus === 'DISPENSED'
+                    ? 'bg-emerald-100 text-emerald-900'
+                    : normalizedStatus === 'REJECTED'
+                    ? 'bg-rose-100 text-rose-900'
+                    : 'bg-amber-100 text-amber-900';
+
+                return (
+                  <div
+                    key={rx.id ?? rx.rx_code}
+                    className="rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1 text-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono font-extrabold text-sm text-slate-900">
+                          {rx.rx_code}
+                        </span>
+                        <span className={`px-2 py-0.5 rounded font-bold text-[11px] ${badgeClass}`}>
+                          {normalizedStatus}
+                        </span>
+                      </div>
+                      <p className="text-slate-700 font-medium">
+                        {rx.patient_name}
+                        {rx.patient_phone ? ` • ${rx.patient_phone}` : ''}
+                      </p>
+                      <p className="text-slate-600">
+                        Prescriber: {rx.prescriber_name}
+                        {rx.prescriber_reg_no ? ` (${rx.prescriber_reg_no})` : ''}
+                      </p>
+                      {rx.hospital_address && (
+                        <p className="text-slate-500">{rx.hospital_address}</p>
+                      )}
+                      {rx.notes && <p className="text-slate-600">Notes: {rx.notes}</p>}
+
+                      <div className="pt-1">
+                        {rx.file_url ? (
+                          <a
+                            href={rx.file_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-emerald-700 font-bold underline inline-flex items-center gap-1"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            View prescription file
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        ) : (
+                          <span className="text-slate-500 font-medium">No file attached</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <a
+                        href={buildPrescriptionWhatsAppUrl(rx)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs font-bold inline-flex items-center gap-1.5"
+                      >
+                        <Share2 className="w-4 h-4" />
+                        Share Status
+                      </a>
+                      <button
+                        type="button"
+                        disabled={isBusy || normalizedStatus === 'APPROVED'}
+                        onClick={() => void handleUpdateRxStatus(rx.rx_code, 'APPROVED')}
+                        className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-200 disabled:text-slate-500 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                        {isBusy ? 'Saving...' : 'Approve'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy || normalizedStatus === 'REJECTED'}
+                        onClick={() => void handleUpdateRxStatus(rx.rx_code, 'REJECTED')}
+                        className="px-3.5 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 disabled:bg-slate-200 disabled:text-slate-500 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                      >
+                        <XCircle className="w-4 h-4" />
+                        Reject
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {canUsePacking && activeTab === 'packing' && (
+          <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+            <h2 className="font-extrabold text-slate-900">
+              Pre-Dispatch Tamper-Seal &amp; Cold-Chain Gate ({orders.length} total order(s))
+            </h2>
+            <div className="divide-y divide-slate-100 text-xs">
+              {orders.map((order) => (
+                <div key={order.id ?? order.order_ref} className="py-3 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="font-mono font-bold text-slate-900">{order.order_ref}</p>
+                    <p className="text-slate-500">
+                      {order.channel || 'WEB'} • {order.payment_status || 'PENDING_PAYMENT'} •{' '}
+                      {order.fulfilment_status || 'PENDING'}
+                    </p>
+                  </div>
+                  <p className="font-extrabold text-slate-900">
+                    ₦{Number(order.total_amount || 0).toLocaleString('en-NG')}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {isManager && activeTab === 'inventory' && (
+          <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+            <h2 className="font-extrabold text-slate-900">Inventory (+30% Markup)</h2>
+            {inventory.length === 0 ? (
+              <p className="text-xs text-slate-500">No inventory rows returned from Supabase.</p>
+            ) : (
+              <div className="divide-y divide-slate-100 text-xs">
+                {inventory.map((item) => (
+                  <div key={item.id ?? item.sku} className="py-2.5 flex items-center justify-between gap-3">
+                    <div>
+                      <p className="font-bold text-slate-900">{item.name}</p>
+                      <p className="font-mono text-slate-500">{item.sku}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-extrabold text-emerald-800">
+                        ₦{Number(item.selling_price || 0).toLocaleString('en-NG')}
+                      </p>
+                      <p className="text-slate-500">Qty: {item.stock_qty ?? 0}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {canUsePos && activeTab === 'pos' && (
+          <SamaruCounterPos
+            surface="ADMIN_TAB"
+            catalog={inventory.map((row) => {
+              const r = row as unknown as Record<string, unknown>;
+              return {
+                id: String(r.id ?? r.product_id ?? r.sku ?? ""),
+                sku: String(r.sku ?? ""),
+                name: String(r.name ?? r.product_name ?? r.sku ?? ""),
+                unitPrice: Number(r.unit_price ?? r.selling_price ?? r.price ?? 0),
+                stockQty: Number(r.stock_qty ?? r.quantity ?? r.stock ?? 0),
+                coldChainFee: Number(r.cold_chain_fee ?? 0),
+                requiresRx: Boolean(r.requires_rx ?? false),
+                pcn24InStoreOnly: Boolean(r.pcn24_in_store_only ?? false),
+              };
+            })}
+            onCommitted={() => {
+              void loadInventory();
+              void loadOrders();
+            }}
+          />
+        )}
+      </main>
+    </div>
+  );
+}

@@ -1,4 +1,4 @@
-﻿import crypto from 'crypto';
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
@@ -27,7 +27,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: 'Invalid webhook signature.' }, { status: 401 });
   }
 
-  let event: { event?: string; data?: { reference?: string; status?: string } };
+  let event: {
+    event?: string;
+    data?: {
+      reference?: string;
+      status?: string;
+      order_ref?: string;
+      metadata?: Record<string, unknown>;
+    };
+  };
   try {
     event = JSON.parse(rawBody);
   } catch {
@@ -39,8 +47,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, ignored: true });
   }
 
+  const meta = event?.data?.metadata ?? {};
+  const orderRefCandidate = String(
+    meta.order_ref || meta.orderRef || event?.data?.order_ref || ''
+  ).trim();
+
   const supabase = getServiceClient();
-  const { data: order, error: updateErr } = await supabase
+  let { data: order, error: updateErr } = await supabase
     .from('orders')
     .update({
       payment_status: 'PAID',
@@ -49,6 +62,21 @@ export async function POST(req: NextRequest) {
     .eq('payment_reference', reference)
     .select('id, order_ref, payment_status')
     .maybeSingle();
+
+  if (!order && !updateErr && orderRefCandidate) {
+    const fallback = await supabase
+      .from('orders')
+      .update({
+        payment_status: 'PAID',
+        payment_reference: reference,
+        paid_at: new Date().toISOString(),
+      })
+      .eq('order_ref', orderRefCandidate)
+      .select('id, order_ref, payment_status')
+      .maybeSingle();
+    order = fallback.data;
+    updateErr = fallback.error;
+  }
 
   if (updateErr) {
     return NextResponse.json({ ok: false, error: updateErr.message }, { status: 500 });

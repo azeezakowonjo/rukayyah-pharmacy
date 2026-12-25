@@ -1,4 +1,4 @@
-﻿import { getAuthContext, stripFinancialFields } from '@/lib/authz';
+import { getAuthContext, stripFinancialFields } from '@/lib/authz';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
@@ -37,6 +37,16 @@ export async function GET() {
   if (auth.role === 'PHARMACIST') {
     return NextResponse.json({
       orders: rows.map((row) => stripFinancialFields(row as Record<string, unknown>)),
+    });
+  }
+
+  if (auth.role === 'RIDER') {
+    return NextResponse.json({
+      orders: rows.map((row) => {
+        const stripped = stripFinancialFields(row as Record<string, unknown>);
+        const { total_amount: _t, ...safeForRider } = stripped;
+        return safeForRider;
+      }),
     });
   }
 

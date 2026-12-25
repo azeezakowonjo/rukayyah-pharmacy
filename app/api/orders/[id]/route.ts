@@ -20,16 +20,28 @@ function getServiceClient() {
 }
 
 function sanitizeOrder(row: Record<string, unknown>, role: string) {
-  if (role === 'MANAGER') return row;
-  const {
-    unit_cost_price: _c,
-    cogs_total: _g,
-    gross_margin: _m,
-    gateway_fee: _f,
-    net_settlement: _s,
-    ...safe
-  } = row;
-  return safe;
+  if (role === 'RIDER') {
+    const {
+      gateway_fee: _f,
+      net_settlement: _s,
+      total_amount: _t,
+      ...safeForRider
+    } = row;
+    return safeForRider;
+  }
+
+  if (role === 'PHARMACIST') {
+    const {
+      gateway_fee: _f,
+      net_settlement: _s,
+      total_amount: _t,
+      delivery_fee: _d,
+      ...safeForPharmacist
+    } = row;
+    return safeForPharmacist;
+  }
+
+  return row;
 }
 
 export async function GET(

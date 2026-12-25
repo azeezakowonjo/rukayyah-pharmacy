@@ -4,7 +4,7 @@ const SHOW_PHARMACIST_FINANCIALS = false;
 
 
 const SHOW_PHARMACIST_PRICING = false;
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import SamaruCounterPos, { type PosCatalogItem } from "@/components/pos/SamaruCounterPos";
 import {
   BadgeCheck,
@@ -137,7 +137,7 @@ export default function PharmacistAdminPage() {
         else setActiveTab('prescriptions');
       })
       .catch(() => {});
-    return () => { active = false; };
+  return () => { active = false; };
   }, []);
   const loadPrescriptions = useCallback(async () => {
     if (!supabaseUrl || !supabaseAnonKey) {
@@ -200,7 +200,11 @@ export default function PharmacistAdminPage() {
     }
   }, []);
 
+  const refreshingRef = useRef(false);
   const refreshAll = useCallback(async () => {
+    if (refreshingRef.current) return;
+    refreshingRef.current = true;
+    try {
     setLoading(true);
     setErrorMessage(null);
     try {
@@ -211,12 +215,40 @@ export default function PharmacistAdminPage() {
     } finally {
       setLoading(false);
     }
+    } finally {
+      refreshingRef.current = false;
+    }
   }, [loadInventory, loadOrders, loadPrescriptions]);
 
   useEffect(() => {
     void refreshAll();
   }, [refreshAll]);
 
+  const handleSealOrder = async (orderId: string | number | undefined, orderRef?: string | null) => {
+    if (!orderId) {
+      setErrorMessage('Order is missing a database ID and cannot be sealed.');
+      return;
+    }
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      const res = await fetch('/api/orders/' + encodeURIComponent(String(orderId)), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ fulfilment_status: 'SEALED_READY' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorMessage(data?.error || `Could not seal order ${orderRef || orderId}.`);
+        return;
+      }
+      setStatusMessage(`Order ${orderRef || orderId} tamper-sealed and sent to /rider.`);
+      await refreshAll();
+    } catch {
+      setErrorMessage('Network error sealing order.');
+    }
+  };
   const handleUpdateRxStatus = async (rxCode: string, nextStatus: 'APPROVED' | 'REJECTED') => {
 if (!supabaseUrl || !supabaseAnonKey) {
   setErrorMessage('Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY.');
@@ -596,9 +628,21 @@ try {
                       {order.fulfilment_status || 'PENDING'}
                     </p>
                   </div>
-                  <p className="font-extrabold text-slate-900">
-                    ₦{Number(order.total_amount || 0).toLocaleString('en-NG')}
-                  </p>
+                  <div className="flex items-center gap-3">
+                    <p className="font-extrabold text-slate-900">
+                      ₦{Number(order.total_amount || 0).toLocaleString('en-NG')}
+                    </p>
+                    {String(order.payment_status || '').toUpperCase() === 'PAID' &&
+                      String(order.fulfilment_status || 'PENDING_PACKING').toUpperCase() === 'PENDING_PACKING' && (
+                        <button
+                          type="button"
+                          onClick={() => void handleSealOrder(order.id, order.order_ref)}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-800 text-white text-xs font-bold hover:bg-emerald-900"
+                        >
+                          Seal for Dispatch
+                        </button>
+                      )}
+                  </div>
                 </div>
               ))}
             </div>
