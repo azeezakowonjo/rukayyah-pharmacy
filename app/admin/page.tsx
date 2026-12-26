@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 const SHOW_PHARMACIST_FINANCIALS = false;
 
@@ -139,6 +139,11 @@ export default function PharmacistAdminPage() {
         else setActiveTab('prescriptions');
       })
       .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const filteredOrders = useMemo(() => {
     const q = orderSearch.trim().toLowerCase();
     return orders.filter((o) => {
@@ -154,9 +159,6 @@ export default function PharmacistAdminPage() {
       return hay.includes(q);
     });
   }, [orders, orderTab, orderSearch]);
-
-  return () => { active = false; };
-  }, []);
   const loadPrescriptions = useCallback(async () => {
     if (!supabaseUrl || !supabaseAnonKey) {
       setPrescriptions(FALLBACK_PRESCRIPTIONS);
@@ -406,21 +408,6 @@ try {
     await loadOrders();
   };
 
-  const filteredOrders = useMemo(() => {
-    const q = orderSearch.trim().toLowerCase();
-    return orders.filter((o) => {
-      const st = String(o.fulfilment_status || '').toUpperCase();
-      if (orderTab === 'PACKING' && (st === 'SEALED_READY' || st === 'READY_FOR_PICKUP' || st === 'OUT_FOR_DELIVERY' || st === 'DELIVERED')) return false;
-      if (orderTab === 'SEALED' && st !== 'SEALED_READY' && st !== 'READY_FOR_PICKUP' && st !== 'OUT_FOR_DELIVERY') return false;
-      if (orderTab === 'DELIVERED' && st !== 'DELIVERED') return false;
-      if (!q) return true;
-      const hay = [o.order_ref, o.customer_name, o.channel, st]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-      return hay.includes(q);
-    });
-  }, [orders, orderTab, orderSearch]);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800">
@@ -566,21 +553,7 @@ try {
                     ? 'bg-rose-100 text-rose-900'
                     : 'bg-amber-100 text-amber-900';
 
-                const filteredOrders = useMemo(() => {
-    const q = orderSearch.trim().toLowerCase();
-    return orders.filter((o) => {
-      const st = String(o.fulfilment_status || '').toUpperCase();
-      if (orderTab === 'PACKING' && (st === 'SEALED_READY' || st === 'READY_FOR_PICKUP' || st === 'OUT_FOR_DELIVERY' || st === 'DELIVERED')) return false;
-      if (orderTab === 'SEALED' && st !== 'SEALED_READY' && st !== 'READY_FOR_PICKUP' && st !== 'OUT_FOR_DELIVERY') return false;
-      if (orderTab === 'DELIVERED' && st !== 'DELIVERED') return false;
-      if (!q) return true;
-      const hay = [o.order_ref, o.customer_name, o.channel, st]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-      return hay.includes(q);
-    });
-  }, [orders, orderTab, orderSearch]);
+              
 
   return (
                   <div
