@@ -301,6 +301,7 @@ export default function StorefrontPage() {
             payment_status: 'PENDING_PAYMENT',
             fulfilment_status: 'PENDING_PACKING',
             delivery_zone: 'ZARIA_RAPID',
+            delivery_fee: Number(deliveryFee || 1000),
             delivery_otp: otp,
           },
           items: cart.map((c) => ({

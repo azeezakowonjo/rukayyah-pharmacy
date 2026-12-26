@@ -177,7 +177,8 @@ export async function PATCH(
 
         if (nextStatus === 'DELIVERED' && updated.rider_id) {
       const fee = Number(updated.delivery_fee || 0);
-      if (fee > 0) {
+      const riderShare = Math.round(fee * 0.7);
+      if (riderShare > 0) {
         const { data: existingEntry } = await supabase
           .from('rider_wallet_entries')
           .select('id')
@@ -191,8 +192,8 @@ export async function PATCH(
             order_id: updated.id,
             entry_type: 'CREDIT_DELIVERY',
             status: 'AVAILABLE',
-            amount: fee,
-            notes: `Delivery fee for ${updated.order_ref || updated.id}`,
+            amount: riderShare,
+            notes: `70% rider delivery share for ${updated.order_ref || updated.id} (fee: ${fee})`,
           });
         }
       }
