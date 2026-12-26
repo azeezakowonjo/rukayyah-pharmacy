@@ -42,7 +42,7 @@ const formatNaira = (amount: number) =>
 
 export default function ZariaRiderPage() {
   const [orders, setOrders] = useState<RiderOrder[]>([]);
-  const [walletTotal, setWalletTotal] = useState<number>(700);
+  const [walletTotal, setWalletTotal] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
   const [toast, setToast] = useState<{ title: string; message: string; isError?: boolean } | null>(
@@ -69,7 +69,7 @@ export default function ZariaRiderPage() {
           )
         );
         try {
-          const wRes = await fetch('/api/rider/wallet?riderId=b37b8185-b901-48ec-bfd4-8f987dd3a7a2', { credentials: 'include' });
+          const wRes = await fetch('/api/rider/wallet', { credentials: 'include' });
           if (wRes.ok) {
             const wData = await wRes.json();
             const entries = Array.isArray(wData) ? wData : (wData.entries || wData.data || []);
