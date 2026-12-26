@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
 import {
@@ -43,6 +43,8 @@ const formatNaira = (amount: number) =>
 export default function ZariaRiderPage() {
   const [orders, setOrders] = useState<RiderOrder[]>([]);
   const [walletTotal, setWalletTotal] = useState<number>(0);
+  const [queueTab, setQueueTab] = useState<'ACTIVE' | 'DELIVERED'>('ACTIVE');
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
   const [toast, setToast] = useState<{ title: string; message: string; isError?: boolean } | null>(
@@ -169,6 +171,23 @@ export default function ZariaRiderPage() {
     );
   };
 
+  const activeDispatchCount = orders.filter((o) => o.fulfilment_status !== 'DELIVERED').length;
+  const deliveredDispatchCount = orders.filter((o) => o.fulfilment_status === 'DELIVERED').length;
+  const filteredOrders = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return orders.filter((o) => {
+      const isDelivered = o.fulfilment_status === 'DELIVERED';
+      if (queueTab === 'ACTIVE' && isDelivered) return false;
+      if (queueTab === 'DELIVERED' && !isDelivered) return false;
+      if (!q) return true;
+      const hay = [o.order_ref, o.customer_name, o.delivery_address, o.customer_phone]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [orders, queueTab, searchQuery]);
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col">
       {toast && (
@@ -270,7 +289,32 @@ export default function ZariaRiderPage() {
           </div>
         ) : (
           <div className="space-y-4">
-            {orders.map((job) => (
+                    <div className="bg-white border border-slate-200 rounded-2xl p-3 flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between shadow-sm mb-3">
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setQueueTab('ACTIVE')}
+              className={queueTab === 'ACTIVE' ? 'px-4 py-2 rounded-xl text-xs font-extrabold transition bg-emerald-900 text-white' : 'px-4 py-2 rounded-xl text-xs font-extrabold transition bg-slate-100 text-slate-700 hover:bg-slate-200'}
+            >
+              Needs Pickup / Active ({activeDispatchCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setQueueTab('DELIVERED')}
+              className={queueTab === 'DELIVERED' ? 'px-4 py-2 rounded-xl text-xs font-extrabold transition bg-slate-900 text-white' : 'px-4 py-2 rounded-xl text-xs font-extrabold transition bg-slate-100 text-slate-700 hover:bg-slate-200'}
+            >
+              Delivered ({deliveredDispatchCount})
+            </button>
+          </div>
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search order ref, customer, street..."
+            className="w-full sm:w-72 px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
+          />
+        </div>
+        {filteredOrders.map((job) => (
               <div
                 key={job.id}
                 className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4"
