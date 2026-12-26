@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 const SHOW_PHARMACIST_FINANCIALS = false;
 
@@ -111,6 +111,8 @@ export default function PharmacistAdminPage() {
   const canUsePos = sessionRole === 'MANAGER' || sessionRole === 'SALES' || sessionRole === 'STAFF';
   const [prescriptions, setPrescriptions] = useState<PrescriptionRow[]>([]);
   const [orders, setOrders] = useState<OrderRow[]>([]);
+  const [orderTab, setOrderTab] = useState<'ALL' | 'PACKING' | 'SEALED' | 'DELIVERED'>('PACKING');
+  const [orderSearch, setOrderSearch] = useState('');
   const [inventory, setInventory] = useState<InventoryRow[]>([]);
   const [nowMs, setNowMs] = useState<number | null>(null);
 
@@ -137,6 +139,22 @@ export default function PharmacistAdminPage() {
         else setActiveTab('prescriptions');
       })
       .catch(() => {});
+  const filteredOrders = useMemo(() => {
+    const q = orderSearch.trim().toLowerCase();
+    return orders.filter((o) => {
+      const st = String(o.fulfilment_status || '').toUpperCase();
+      if (orderTab === 'PACKING' && (st === 'SEALED_READY' || st === 'READY_FOR_PICKUP' || st === 'OUT_FOR_DELIVERY' || st === 'DELIVERED')) return false;
+      if (orderTab === 'SEALED' && st !== 'SEALED_READY' && st !== 'READY_FOR_PICKUP' && st !== 'OUT_FOR_DELIVERY') return false;
+      if (orderTab === 'DELIVERED' && st !== 'DELIVERED') return false;
+      if (!q) return true;
+      const hay = [o.order_ref, o.customer_name, o.channel, st]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [orders, orderTab, orderSearch]);
+
   return () => { active = false; };
   }, []);
   const loadPrescriptions = useCallback(async () => {
@@ -388,6 +406,22 @@ try {
     await loadOrders();
   };
 
+  const filteredOrders = useMemo(() => {
+    const q = orderSearch.trim().toLowerCase();
+    return orders.filter((o) => {
+      const st = String(o.fulfilment_status || '').toUpperCase();
+      if (orderTab === 'PACKING' && (st === 'SEALED_READY' || st === 'READY_FOR_PICKUP' || st === 'OUT_FOR_DELIVERY' || st === 'DELIVERED')) return false;
+      if (orderTab === 'SEALED' && st !== 'SEALED_READY' && st !== 'READY_FOR_PICKUP' && st !== 'OUT_FOR_DELIVERY') return false;
+      if (orderTab === 'DELIVERED' && st !== 'DELIVERED') return false;
+      if (!q) return true;
+      const hay = [o.order_ref, o.customer_name, o.channel, st]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [orders, orderTab, orderSearch]);
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800">
       <header className="bg-emerald-950 text-emerald-50 border-b border-emerald-800">
@@ -532,7 +566,23 @@ try {
                     ? 'bg-rose-100 text-rose-900'
                     : 'bg-amber-100 text-amber-900';
 
-                return (
+                const filteredOrders = useMemo(() => {
+    const q = orderSearch.trim().toLowerCase();
+    return orders.filter((o) => {
+      const st = String(o.fulfilment_status || '').toUpperCase();
+      if (orderTab === 'PACKING' && (st === 'SEALED_READY' || st === 'READY_FOR_PICKUP' || st === 'OUT_FOR_DELIVERY' || st === 'DELIVERED')) return false;
+      if (orderTab === 'SEALED' && st !== 'SEALED_READY' && st !== 'READY_FOR_PICKUP' && st !== 'OUT_FOR_DELIVERY') return false;
+      if (orderTab === 'DELIVERED' && st !== 'DELIVERED') return false;
+      if (!q) return true;
+      const hay = [o.order_ref, o.customer_name, o.channel, st]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [orders, orderTab, orderSearch]);
+
+  return (
                   <div
                     key={rx.id ?? rx.rx_code}
                     className="rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
@@ -619,7 +669,7 @@ try {
               Pre-Dispatch Tamper-Seal &amp; Cold-Chain Gate ({orders.length} total order(s))
             </h2>
             <div className="divide-y divide-slate-100 text-xs">
-              {orders.map((order) => (
+              {filteredOrders.map((order) => (
                 <div key={order.id ?? order.order_ref} className="py-3 flex items-center justify-between gap-3">
                   <div>
                     <p className="font-mono font-bold text-slate-900">{order.order_ref}</p>
