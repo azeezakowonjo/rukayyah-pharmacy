@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { Search, ShoppingCart, Trash2, ShieldCheck, AlertCircle } from 'lucide-react';
@@ -35,6 +35,7 @@ export default function PosPage() {
   const [posRequiresRx, setPosRequiresRx] = useState(false);
 
   const [basket, setBasket] = useState<CartLine[]>([]);
+  const [posSearch, setPosSearch] = useState('');
   const [customerName, setCustomerName] = useState('Walk-in Counter Sale');
   const [customerPhone, setCustomerPhone] = useState('');
   const [paymentGateway, setPaymentGateway] =
@@ -83,7 +84,9 @@ export default function PosPage() {
       }
     })();
 
-    return () => {
+    const posQuery = posSearch.trim().toLowerCase();
+
+  return () => {
       active = false;
     };
   }, []);
@@ -239,6 +242,8 @@ export default function PosPage() {
     }
   };
 
+  const posQuery = posSearch.trim().toLowerCase();
+
   return (
     <main className="max-w-3xl mx-auto p-4 sm:p-6 space-y-5">
       <header className="space-y-1">
@@ -355,7 +360,16 @@ export default function PosPage() {
         <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="font-bold text-slate-900 flex items-center gap-2">
-              <ShoppingCart className="w-4 h-4 text-emerald-800" />
+                          <div className="mb-3">
+              <input
+                type="text"
+                value={posSearch}
+                onChange={(e) => setPosSearch(e.target.value)}
+                placeholder="Search drug name, generic, SKU..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              />
+            </div>
+            <ShoppingCart className="w-4 h-4 text-emerald-800" />
               Customer Basket ({basket.length} line{basket.length === 1 ? '' : 's'})
             </h2>
             <span className="font-bold text-emerald-900">
