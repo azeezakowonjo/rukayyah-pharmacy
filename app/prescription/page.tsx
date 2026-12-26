@@ -156,54 +156,30 @@ export default function PrescriptionUploadPage() {
       const rxCode = 'RX-' + Math.floor(2050 + Math.random() * 7900);
       let fileUrl: string | null = null;
 
-      if (supabaseUrl && supabaseAnonKey) {
-        if (selectedFile) {
-          const ext = selectedFile.name.split('.').pop() || 'pdf';
-          const storagePath = `${rxCode}-${Date.now()}.${ext}`;
-          const uploadRes = await fetch(
-            `${supabaseUrl}/storage/v1/object/prescriptions/${storagePath}`,
-            {
-              method: 'POST',
-              headers: {
-                apikey: supabaseAnonKey,
-                Authorization: `Bearer ${supabaseAnonKey}`,
-                'x-upsert': 'true',
-              },
-              body: selectedFile,
-            }
-          );
+      const formData = new FormData();
+      formData.append('rx_code', rxCode);
+      formData.append('patient_name', patientName.trim());
+      formData.append('patient_phone', patientPhone.trim());
+      formData.append('prescriber_name', prescriberName.trim());
+      formData.append('prescriber_reg_no', prescriberRegNo.trim().toUpperCase());
+      formData.append('hospital_address', hospitalAddress.trim());
+      formData.append('notes', notes.trim());
+      formData.append('ndpa_consent', 'true');
+      if (selectedFile) {
+        formData.append('file', selectedFile);
+      }
 
-          if (uploadRes.ok) {
-            fileUrl = `${supabaseUrl}/storage/v1/object/public/prescriptions/${storagePath}`;
-          }
-        }
+      const insertRes = await fetch('/api/prescriptions', {
+        method: 'POST',
+        body: formData,
+      });
 
-        const insertRes = await fetch(`${supabaseUrl}/rest/v1/prescriptions`, {
-          method: 'POST',
-          headers: {
-            apikey: supabaseAnonKey,
-            Authorization: `Bearer ${supabaseAnonKey}`,
-            'Content-Type': 'application/json',
-            Prefer: 'return=minimal',
-          },
-          body: JSON.stringify({
-            rx_code: rxCode,
-            patient_name: patientName.trim(),
-            patient_phone: patientPhone.trim(),
-            prescriber_name: prescriberName.trim(),
-            prescriber_reg_no: prescriberRegNo.trim().toUpperCase(),
-            hospital_address: hospitalAddress.trim(),
-            file_url: fileUrl,
-            notes: notes.trim() || null,
-            ndpa_consent: true,
-            status: 'PENDING_REVIEW',
-          }),
-        });
-
-        if (!insertRes.ok) {
-          const errText = await insertRes.text();
-          throw new Error(errText || 'Failed to save prescription to Supabase.');
-        }
+      const insertPayload = await insertRes.json().catch(() => ({}));
+      if (!insertRes.ok) {
+        throw new Error(insertPayload.error || 'Failed to save prescription.');
+      }
+      if (insertPayload.file_url) {
+        fileUrl = insertPayload.file_url;
       }
 
       const fullNote = buildDraftNote({
@@ -260,22 +236,13 @@ export default function PrescriptionUploadPage() {
     setLookupLoading(true);
     setLookupResult(null);
 
-    if (supabaseUrl && supabaseAnonKey) {
+    if (clean) {
       try {
-        const res = await fetch(
-          `${supabaseUrl}/rest/v1/prescriptions?rx_code=eq.${encodeURIComponent(
-            clean
-          )}&select=rx_code,patient_name,prescriber_name,status,dispensed_order_ref,expires_at&limit=1`,
-          {
-            headers: {
-              apikey: supabaseAnonKey,
-              Authorization: `Bearer ${supabaseAnonKey}`,
-            },
-          }
-        );
+        const res = await fetch(`/api/prescriptions?rxCode=${encodeURIComponent(clean)}`);
 
         if (res.ok) {
-          const rows = await res.json();
+          const payload = await res.json();
+          const rows = payload?.rows || [];
           if (Array.isArray(rows) && rows.length > 0) {
             const localMatch = localRecords[clean];
             setLookupResult({
