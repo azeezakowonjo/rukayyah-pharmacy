@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+﻿import { NextRequest, NextResponse } from 'next/server';
 import { getAuthContext, requireRoles } from '@/lib/authz';
 import { createClient } from '@supabase/supabase-js';
 
@@ -187,7 +187,7 @@ export async function PATCH(
           .maybeSingle();
 
         if (!existingEntry) {
-          await supabase.from('rider_wallet_entries').insert({
+          const { error: walletInsertError } = await supabase.from('rider_wallet_entries').insert({
             rider_id: updated.rider_id,
             order_id: updated.id,
             entry_type: 'CREDIT_DELIVERY',
@@ -195,6 +195,7 @@ export async function PATCH(
             amount: riderShare,
             notes: `70% rider delivery share for ${updated.order_ref || updated.id} (fee: ${fee})`,
           });
+          if (walletInsertError) { console.error('[rider_wallet_entries insert failed]', { orderId: updated.id, riderId: updated.rider_id, amount: riderShare, code: walletInsertError.code, message: walletInsertError.message }); }
         }
       }
     }
