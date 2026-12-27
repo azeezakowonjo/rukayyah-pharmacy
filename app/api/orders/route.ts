@@ -159,6 +159,45 @@ if (itemsErr) {
   );
 }
 
+const rawOrder = (order && typeof order === 'object' ? order : {}) as Record<string, unknown>;
+const rxCode = String(
+  rawOrder.rx_code ?? rawOrder.prescription_code ?? ''
+).trim().toUpperCase();
+
+if (rxCode) {
+  const orderRef = String(
+    (createdOrder as Record<string, unknown>).order_ref ??
+      rawOrder.order_ref ??
+      createdOrder.id
+  );
+  const customerPhone = String(
+    (createdOrder as Record<string, unknown>).customer_phone ??
+      rawOrder.customer_phone ??
+      ''
+  ).trim() || null;
+
+  const { data: claimedRx, error: rxError } = await supabase.rpc('claim_prescription_code', {
+    p_rx_code: rxCode,
+    p_order_ref: orderRef,
+    p_customer_phone: customerPhone,
+  });
+
+  if (rxError || !Array.isArray(claimedRx) || claimedRx.length === 0) {
+    await supabase.from('order_items').delete().eq('order_id', createdOrder.id);
+    await supabase.from('orders').delete().eq('id', createdOrder.id);
+    return NextResponse.json(
+      {
+        error:
+          rxError?.message ||
+          'Prescription code is invalid, not APPROVED, expired, phone-mismatched, or already used on another order.',
+        code: rxError?.code ?? 'RX_CLAIM_CONFLICT',
+        rx_code: rxCode,
+      },
+      { status: 409 }
+    );
+  }
+}
+
 return NextResponse.json(
   {
     ok: true,
