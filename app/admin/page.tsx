@@ -118,6 +118,8 @@ export default function PharmacistAdminPage() {
 
   const [loading, setLoading] = useState(false);
   const [updatingRxCode, setUpdatingRxCode] = useState<string | null>(null);
+  const [rxStatusFilter, setRxStatusFilter] = useState<'PENDING_REVIEW' | 'APPROVED' | 'DISPENSED' | 'REJECTED' | 'ALL'>('PENDING_REVIEW');
+  const [rxSearch, setRxSearch] = useState('');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -321,6 +323,31 @@ try {
       ).length,
     [prescriptions]
   );
+
+  const filteredPrescriptions = useMemo(() => {
+    const q = rxSearch.trim().toLowerCase();
+    const list = prescriptions.filter((rx) => {
+      const status = (rx.status || 'PENDING_REVIEW').trim().toUpperCase();
+      if (rxStatusFilter !== 'ALL' && status !== rxStatusFilter) return false;
+      if (!q) return true;
+      const haystack = [
+        rx.rx_code,
+        rx.patient_name,
+        rx.patient_phone,
+        rx.prescriber_name,
+        rx.prescriber_reg_no,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+    return [...list].sort((a, b) => {
+      const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
+      const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
+      return rxStatusFilter === 'PENDING_REVIEW' ? ta - tb : tb - ta;
+    });
+  }, [prescriptions, rxStatusFilter, rxSearch]);
 
   const paidGrossSales = useMemo(
     () =>
@@ -538,12 +565,43 @@ try {
                 <h2>Prescription Review</h2>
               </div>
               <span className="text-xs text-slate-500 font-semibold">
-                {prescriptions.length} record(s) • {pendingRxCount} pending
+                {filteredPrescriptions.length} shown of {prescriptions.length} • {pendingRxCount} pending
               </span>
             </div>
 
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-1.5">
+                {(['PENDING_REVIEW', 'APPROVED', 'DISPENSED', 'REJECTED', 'ALL'] as const).map((status) => (
+                  <button
+                    key={status}
+                    type="button"
+                    onClick={() => setRxStatusFilter(status)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                      rxStatusFilter === status
+                        ? 'bg-emerald-800 text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    {status === 'PENDING_REVIEW' ? `Pending (${pendingRxCount})` : status}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="search"
+                value={rxSearch}
+                onChange={(e) => setRxSearch(e.target.value)}
+                placeholder="Search RX code, patient, phone..."
+                className="w-full sm:w-64 px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              />
+            </div>
+
             <div className="space-y-3">
-              {prescriptions.map((rx) => {
+              {filteredPrescriptions.length === 0 ? (
+                <p className="text-xs text-slate-500 py-6 text-center">
+                  No prescriptions match this filter.
+                </p>
+              ) : (
+              filteredPrescriptions.map((rx) => {
                 const normalizedStatus = (rx.status || 'PENDING_REVIEW').trim().toUpperCase();
                 const isBusy = updatingRxCode === rx.rx_code;
                 const badgeClass =
@@ -631,7 +689,7 @@ try {
                     </div>
                   </div>
                 );
-              })}
+              }))}
             </div>
           </section>
         )}
