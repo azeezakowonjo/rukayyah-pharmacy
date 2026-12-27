@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 import { applyMarkup, resolveRetailPrice } from '@/lib/pricing';
 
 const SHOW_PHARMACIST_FINANCIALS = false;
@@ -67,6 +67,10 @@ interface InventoryRow {
   name: string;
   unit_cost?: number | null;
   selling_price?: number | null;
+  retail_price?: number | null;
+  unit_price?: number | null;
+  cost_price?: number | null;
+  cold_chain_fee?: number | null;
   stock_qty?: number | null;
   expiry_date?: string | null;
 }
@@ -458,13 +462,13 @@ try {
           <div>
             <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
               <BadgeCheck className="w-4 h-4" />
-              <span>Pharm. Shittu Muhammed Tajudeen (PCN Reg: 023537) â€¢ Online</span>
+              <span>Pharm. Shittu Muhammed Tajudeen (PCN Reg: 023537) • Online</span>
             </div>
             <h1 className="text-xl font-extrabold text-white mt-0.5">
               Superintendent Pharmacist Control Portal
             </h1>
             <p className="text-xs text-emerald-200/80">
-              Rukayyah Pharmacy â€¢ 8/9 Sokoto Road, Beside Union Bank, Samaru, Zaria
+              Rukayyah Pharmacy • 8/9 Sokoto Road, Beside Union Bank, Samaru, Zaria
             </p>
           </div>
 
@@ -519,7 +523,7 @@ try {
           {isManager && (<div className="bg-white rounded-2xl border border-slate-200 p-4">
             <p className="text-xs text-slate-500">Paid Gross Sales</p>
             <p className="text-2xl font-extrabold text-slate-900 mt-1">
-              â‚¦{paidGrossSales.toLocaleString('en-NG', { minimumFractionDigits: 2 })}
+              ₦{paidGrossSales.toLocaleString('en-NG', { minimumFractionDigits: 2 })}
             </p>
           </div>
           )}
@@ -532,7 +536,7 @@ try {
             <p className="text-2xl font-extrabold text-amber-600 mt-1">{pendingRxCount}</p>
           </div>
           <div className="bg-white rounded-2xl border border-slate-200 p-4">
-            <p className="text-xs text-slate-500">Low Stock / â‰¤90d Expiry</p>
+            <p className="text-xs text-slate-500">Low Stock / ≤90d Expiry</p>
             <p className="text-2xl font-extrabold text-rose-600 mt-1">{lowOrExpiringCount}</p>
           </div>
         </section>
@@ -580,7 +584,7 @@ try {
                 <h2>Prescription Review</h2>
               </div>
               <span className="text-xs text-slate-500 font-semibold">
-                {filteredPrescriptions.length} shown of {prescriptions.length} â€¢ {pendingRxCount} pending
+                {filteredPrescriptions.length} shown of {prescriptions.length} • {pendingRxCount} pending
               </span>
             </div>
 
@@ -644,7 +648,7 @@ try {
                       </div>
                       <p className="text-slate-700 font-medium">
                         {rx.patient_name}
-                        {rx.patient_phone ? ` â€¢ ${rx.patient_phone}` : ''}
+                        {rx.patient_phone ? ` • ${rx.patient_phone}` : ''}
                       </p>
                       <p className="text-slate-600">
                         Prescriber: {rx.prescriber_name}
@@ -720,13 +724,13 @@ try {
                   <div>
                     <p className="font-mono font-bold text-slate-900">{order.order_ref}</p>
                     <p className="text-slate-500">
-                      {order.channel || 'WEB'} â€¢ {order.payment_status || 'PENDING_PAYMENT'} â€¢{' '}
+                      {order.channel || 'WEB'} • {order.payment_status || 'PENDING_PAYMENT'} •{' '}
                       {order.fulfilment_status || 'PENDING'}
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
                     <p className="font-extrabold text-slate-900">
-                      â‚¦{Number(order.total_amount || 0).toLocaleString('en-NG')}
+                      ₦{Number(order.total_amount || 0).toLocaleString('en-NG')}
                     </p>
                     {String(order.payment_status || '').toUpperCase() === 'PAID' &&
                       String(order.fulfilment_status || 'PENDING_PACKING').toUpperCase() === 'PENDING_PACKING' && (
@@ -821,7 +825,7 @@ try {
                     </div>
                     <div className="text-right">
                       <p className="font-extrabold text-emerald-800">
-                        â‚¦{Number(item.selling_price || 0).toLocaleString('en-NG')}
+                        ₦{(Number(item.selling_price ?? item.retail_price ?? item.unit_price ?? 0) || (Number(item.cost_price ?? 0) * 1.3 + Number(item.cold_chain_fee ?? 0))).toLocaleString('en-NG')}
                       </p>
                       <p className="text-slate-500">Qty: {item.stock_qty ?? 0}</p>
                     </div>
