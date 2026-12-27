@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import React, { useMemo, useState } from "react";
 
 export interface PosCatalogItem {
@@ -22,6 +22,7 @@ const [basket, setBasket] = useState<Array<{ product: PosCatalogItem; quantity: 
 const [paymentGateway, setPaymentGateway] = useState<PosReceipt["paymentGateway"]>("POS_TERMINAL_TRANSFER");
 const [paymentReference, setPaymentReference] = useState("");
 const [pharmacistNote, setPharmacistNote] = useState("On-site Rx check");
+  const [rxCode, setRxCode] = useState("");
 const [rxVerified, setRxVerified] = useState(false);
 const [submitting, setSubmitting] = useState(false);
 const [error, setError] = useState<string | null>(null);
@@ -68,12 +69,12 @@ setSubmitting(true);
 try {
   const res = await fetch("/api/pos/commit", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ surface, paymentGateway, paymentReference: ref, pharmacistNote: pharmacistNote.trim() || "On-site Rx check", items: basket.map((l) => ({ productId: l.product.id, quantity: l.quantity })) }),
+    body: JSON.stringify({ surface, paymentGateway, paymentReference: ref, pharmacistNote: pharmacistNote.trim() || "On-site Rx check", rx_code: rxCode.trim().toUpperCase() || undefined, items: basket.map((l) => ({ productId: l.product.id, quantity: l.quantity })) }),
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || "Commit failed.");
   setReceipts((prev) => [data.receipt, ...prev.slice(0, 9)]);
-  setSelectedReceipt(data.receipt); setBasket([]); setPaymentReference(""); setRxVerified(false);
+  setSelectedReceipt(data.receipt); setBasket([]); setPaymentReference(""); setRxCode(""); setRxVerified(false);
   onCommitted?.(data.receipt);
   if (onPrintReceipt) Promise.resolve(onPrintReceipt(data.receipt)).catch(() => {});
 } catch (err) { setError(err instanceof Error ? err.message : "Commit failed."); }
@@ -83,6 +84,7 @@ return (
 <form onSubmit={handleCommit} className="space-y-4">
   <div className="flex items-center justify-between"><h2 className="text-lg font-semibold">Samaru Counter POS</h2><span className="text-xs rounded bg-slate-100 px-2 py-1">Prices Locked (DB)</span></div>
   <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search SKU or drug name..." className="w-full rounded border px-3 py-2 text-sm" />
+  <input value={rxCode} onChange={(e) => setRxCode(e.target.value.toUpperCase())} placeholder="Optional RX code (e.g. RX-6221)" className="w-full rounded border px-3 py-2 text-sm font-mono uppercase" />
   <div className="grid grid-cols-2 gap-2">
     {filtered.map((item) => (
       <button type="button" key={item.id} disabled={item.stockQty <= 0} onClick={() => addItem(item)} className="rounded border p-2 text-left text-sm disabled:opacity-50">
