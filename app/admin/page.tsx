@@ -184,6 +184,24 @@ export default function PharmacistAdminPage() {
     setPrescriptions(rows);
   }, []);
 
+    const updateFulfilmentStatus = async (orderId: string | number, nextStatus: string, deliveryOtp?: string) => {
+    setStatusMessage(null);
+    const res = await fetch('/api/orders/' + encodeURIComponent(String(orderId)), {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fulfilment_status: nextStatus,
+        ...(deliveryOtp ? { delivery_otp: deliveryOtp } : {}),
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setStatusMessage(data.error || `Could not update status to ${nextStatus}.`);
+      return;
+    }
+    setStatusMessage(`Order updated to ${nextStatus}.`);
+    await loadOrders();
+  };
   const loadOrders = useCallback(async () => {
     if (!supabaseUrl || !supabaseAnonKey) {
       setOrders(FALLBACK_ORDERS);
@@ -840,6 +858,7 @@ try {
     </div>
   );
 }
+
 
 
 
