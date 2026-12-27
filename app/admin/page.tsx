@@ -1,4 +1,5 @@
-'use client';
+﻿'use client';
+import { applyMarkup, resolveRetailPrice } from '@/lib/pricing';
 
 const SHOW_PHARMACIST_FINANCIALS = false;
 
@@ -439,13 +440,13 @@ try {
           <div>
             <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
               <BadgeCheck className="w-4 h-4" />
-              <span>Pharm. Shittu Muhammed Tajudeen (PCN Reg: 023537) • Online</span>
+              <span>Pharm. Shittu Muhammed Tajudeen (PCN Reg: 023537) â€¢ Online</span>
             </div>
             <h1 className="text-xl font-extrabold text-white mt-0.5">
               Superintendent Pharmacist Control Portal
             </h1>
             <p className="text-xs text-emerald-200/80">
-              Rukayyah Pharmacy • 8/9 Sokoto Road, Beside Union Bank, Samaru, Zaria
+              Rukayyah Pharmacy â€¢ 8/9 Sokoto Road, Beside Union Bank, Samaru, Zaria
             </p>
           </div>
 
@@ -497,10 +498,10 @@ try {
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {SHOW_PHARMACIST_FINANCIALS && isManager && (<div className="bg-white rounded-2xl border border-slate-200 p-4">
+          {isManager && (<div className="bg-white rounded-2xl border border-slate-200 p-4">
             <p className="text-xs text-slate-500">Paid Gross Sales</p>
             <p className="text-2xl font-extrabold text-slate-900 mt-1">
-              ₦{paidGrossSales.toLocaleString('en-NG', { minimumFractionDigits: 2 })}
+              â‚¦{paidGrossSales.toLocaleString('en-NG', { minimumFractionDigits: 2 })}
             </p>
           </div>
           )}
@@ -513,7 +514,7 @@ try {
             <p className="text-2xl font-extrabold text-amber-600 mt-1">{pendingRxCount}</p>
           </div>
           <div className="bg-white rounded-2xl border border-slate-200 p-4">
-            <p className="text-xs text-slate-500">Low Stock / ≤90d Expiry</p>
+            <p className="text-xs text-slate-500">Low Stock / â‰¤90d Expiry</p>
             <p className="text-2xl font-extrabold text-rose-600 mt-1">{lowOrExpiringCount}</p>
           </div>
         </section>
@@ -561,7 +562,7 @@ try {
                 <h2>Prescription Review</h2>
               </div>
               <span className="text-xs text-slate-500 font-semibold">
-                {filteredPrescriptions.length} shown of {prescriptions.length} • {pendingRxCount} pending
+                {filteredPrescriptions.length} shown of {prescriptions.length} â€¢ {pendingRxCount} pending
               </span>
             </div>
 
@@ -625,7 +626,7 @@ try {
                       </div>
                       <p className="text-slate-700 font-medium">
                         {rx.patient_name}
-                        {rx.patient_phone ? ` • ${rx.patient_phone}` : ''}
+                        {rx.patient_phone ? ` â€¢ ${rx.patient_phone}` : ''}
                       </p>
                       <p className="text-slate-600">
                         Prescriber: {rx.prescriber_name}
@@ -701,13 +702,13 @@ try {
                   <div>
                     <p className="font-mono font-bold text-slate-900">{order.order_ref}</p>
                     <p className="text-slate-500">
-                      {order.channel || 'WEB'} • {order.payment_status || 'PENDING_PAYMENT'} •{' '}
+                      {order.channel || 'WEB'} â€¢ {order.payment_status || 'PENDING_PAYMENT'} â€¢{' '}
                       {order.fulfilment_status || 'PENDING'}
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
                     <p className="font-extrabold text-slate-900">
-                      ₦{Number(order.total_amount || 0).toLocaleString('en-NG')}
+                      â‚¦{Number(order.total_amount || 0).toLocaleString('en-NG')}
                     </p>
                     {String(order.payment_status || '').toUpperCase() === 'PAID' &&
                       String(order.fulfilment_status || 'PENDING_PACKING').toUpperCase() === 'PENDING_PACKING' && (
@@ -729,6 +730,67 @@ try {
         {isManager && activeTab === 'inventory' && (
           <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
             <h2 className="font-extrabold text-slate-900">Inventory (+30% Markup)</h2>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const fd = new FormData(e.currentTarget);
+                const cost = Number(fd.get('cost_price') || 0);
+                const item = {
+                  sku: String(fd.get('sku') || '').trim(),
+                  name: String(fd.get('name') || '').trim(),
+                  cost_price: cost,
+                  retail_price: applyMarkup(cost),
+                  stock_qty: Number(fd.get('stock_qty') || 0),
+                  cold_chain_fee: Number(fd.get('cold_chain_fee') || 0),
+                  expiry_date: String(fd.get('expiry_date') || '').trim() || null,
+                };
+                const res = await fetch('/api/inventory', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(item),
+                });
+                const data = await res.json().catch(() => ({}));
+                setStatusMessage(res.ok ? `Saved ${item.sku} (+30% markup).` : (data.error || 'Inventory save failed.'));
+                if (res.ok) { e.currentTarget.reset(); await loadInventory(); }
+              }}
+              className="grid grid-cols-2 md:grid-cols-6 gap-2 pt-2 border-t border-slate-100 text-xs"
+            >
+              <input name="sku" required placeholder="SKU" className="rounded border px-2 py-1.5" />
+              <input name="name" required placeholder="Medicine name" className="rounded border px-2 py-1.5 col-span-2" />
+              <input name="cost_price" type="number" step="0.01" min="0" required placeholder="Cost (NGN)" className="rounded border px-2 py-1.5" />
+              <input name="stock_qty" type="number" min="0" required placeholder="Qty" className="rounded border px-2 py-1.5" />
+              <button type="submit" className="rounded bg-emerald-800 text-white font-semibold px-3 py-1.5">Add / +30%</button>
+              <input name="cold_chain_fee" type="number" step="0.01" min="0" placeholder="Cold-chain fee" className="rounded border px-2 py-1.5" />
+              <input name="expiry_date" type="date" className="rounded border px-2 py-1.5" />
+              <label className="col-span-2 md:col-span-4 inline-flex items-center gap-2 text-slate-600">
+                <span>CSV Upload (sku,name,cost_price,stock_qty,cold_chain_fee,expiry_date):</span>
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const lines = (await file.text()).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+                    const headers = lines[0].split(',').map((h) => h.trim());
+                    const items = lines.slice(1).map((line) => {
+                      const cols = line.split(',').map((c) => c.trim());
+                      const row: Record<string, string> = {};
+                      headers.forEach((h, i) => { row[h] = cols[i] ?? ''; });
+                      return row;
+                    });
+                    const res = await fetch('/api/inventory', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ items }),
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    setStatusMessage(res.ok ? `Uploaded ${data.count ?? items.length} SKU(s).` : (data.error || 'CSV upload failed.'));
+                    if (res.ok) await loadInventory();
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            </form>
             {inventory.length === 0 ? (
               <p className="text-xs text-slate-500">No inventory rows returned from Supabase.</p>
             ) : (
@@ -741,7 +803,7 @@ try {
                     </div>
                     <div className="text-right">
                       <p className="font-extrabold text-emerald-800">
-                        ₦{Number(item.selling_price || 0).toLocaleString('en-NG')}
+                        â‚¦{Number(item.selling_price || 0).toLocaleString('en-NG')}
                       </p>
                       <p className="text-slate-500">Qty: {item.stock_qty ?? 0}</p>
                     </div>
@@ -761,7 +823,7 @@ try {
                 id: String(r.id ?? r.product_id ?? r.sku ?? ""),
                 sku: String(r.sku ?? ""),
                 name: String(r.name ?? r.product_name ?? r.sku ?? ""),
-                unitPrice: Number(r.unit_price ?? r.selling_price ?? r.price ?? 0),
+                unitPrice: resolveRetailPrice(r),
                 stockQty: Number(r.stock_qty ?? r.quantity ?? r.stock ?? 0),
                 coldChainFee: Number(r.cold_chain_fee ?? 0),
                 requiresRx: Boolean(r.requires_rx ?? false),
@@ -778,3 +840,6 @@ try {
     </div>
   );
 }
+
+
+
