@@ -1,0 +1,6 @@
+sku,name,cost_price,stock_qty,cold_chain_fee,expiry_date
+RUK-COD-30,Codeine Phosphate 30mg / Paracetamol Tablets,2200,15,0,2028-06-30
+RUK-INS-MIX,"Human Mixtard Insulin 100IU/ml Vial (10ml)",9000,15,500,2027-09-15
+RUK-COA-80,"Coartem (Artemether/Lumefantrine) 80/480mg",3800,52,0,2028-03-31
+RUK-AMX-500,Amoxicillin 500mg Capsules,1800,40,0,2028-11-30
+RUK-MET-500,Metformin 500mg Tablets,1200,100,0,2029-01-31

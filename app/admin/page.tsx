@@ -785,7 +785,14 @@ try {
               <input name="cold_chain_fee" type="number" step="0.01" min="0" placeholder="Cold-chain fee" className="rounded border px-2 py-1.5" />
               <input name="expiry_date" type="date" className="rounded border px-2 py-1.5" />
               <label className="col-span-2 md:col-span-4 inline-flex items-center gap-2 text-slate-600">
-                <span>CSV Upload (sku,name,cost_price,stock_qty,cold_chain_fee,expiry_date):</span>
+                <span>CSV Upload
+            <a
+  href="/templates/rukayyah_inventory_bulk_upload_template.csv"
+  download="rukayyah_inventory_bulk_upload_template.csv"
+  className="text-xs font-medium text-emerald-700 underline hover:text-emerald-900"
+>
+  Download CSV Template
+</a> (sku,name,cost_price,stock_qty,cold_chain_fee,expiry_date):</span>
                 <input
                   type="file"
                   accept=".csv,text/csv"
