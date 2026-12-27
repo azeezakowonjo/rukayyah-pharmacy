@@ -36,7 +36,37 @@ export async function POST(req: NextRequest) {
     payload.pharmacist_signoff || payload.pharmacist_ref || 'Supervised'
   );
 
+  const rxCode = String(payload.rx_code || payload.prescription_code || '').trim().toUpperCase();
+  const phoneForRx =
+    customerPhone && customerPhone !== 'POS-COUNTER' ? customerPhone : null;
+
   const supabase = createClient(url, key, { auth: { persistSession: false } });
+
+  if (rxCode) {
+    const { data: claimedRx, error: rxError } = await supabase.rpc('claim_prescription_code', {
+      p_rx_code: rxCode,
+      p_order_ref: orderRef,
+      p_customer_phone: phoneForRx,
+    });
+
+    if (rxError) {
+      return NextResponse.json(
+        { error: rxError.message, code: rxError.code },
+        { status: 409 }
+      );
+    }
+
+    if (!Array.isArray(claimedRx) || claimedRx.length === 0) {
+      return NextResponse.json(
+        {
+          error:
+            'Prescription code is invalid, not APPROVED, expired, phone-mismatched, or already used on another order.',
+          rx_code: rxCode,
+        },
+        { status: 409 }
+      );
+    }
+  }
   const { data, error } = await supabase.rpc('commit_pos_order', {
     p_customer_name: customerName,
     p_customer_phone: customerPhone,
