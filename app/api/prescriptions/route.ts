@@ -16,7 +16,18 @@ function makeRxCode() {
 export async function GET(req: NextRequest) {
   const rxCode = (req.nextUrl.searchParams.get('rxCode') || '').trim().toUpperCase();
   if (!rxCode) {
-    return NextResponse.json({ error: 'rxCode is required.' }, { status: 400 });
+    const supabaseList = getServiceClient();
+    if (!supabaseList) {
+      return NextResponse.json({ error: 'Missing Supabase server env.' }, { status: 500 });
+    }
+    const { data: allRows, error: listError } = await supabaseList
+      .from('prescriptions')
+      .select('*')
+      .order('created_at', { ascending: false, nullsFirst: false });
+    if (listError) {
+      return NextResponse.json({ error: listError.message, code: listError.code }, { status: 500 });
+    }
+    return NextResponse.json({ rows: allRows || [] });
   }
 
   const supabase = getServiceClient();

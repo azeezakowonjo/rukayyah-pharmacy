@@ -162,29 +162,25 @@ export default function PharmacistAdminPage() {
     });
   }, [orders, orderTab, orderSearch]);
   const loadPrescriptions = useCallback(async () => {
-    if (!supabaseUrl || !supabaseAnonKey) {
-      setPrescriptions(FALLBACK_PRESCRIPTIONS);
-      return;
-    }
-
-    const res = await fetch(
-      `${supabaseUrl}/rest/v1/prescriptions?select=*&order=created_at.desc.nullslast`,
-      {
-        headers: {
-          apikey: supabaseAnonKey,
-          Authorization: `Bearer ${supabaseAnonKey}`,
-        },
-        cache: 'no-store',
-      }
-    );
-
+    const res = await fetch('/api/prescriptions', {
+      cache: 'no-store',
+      credentials: 'include',
+    });
     if (!res.ok) {
       const text = await res.text();
       throw new Error(`Failed to load prescriptions (${res.status}): ${text}`);
     }
-
-    const rows = (await res.json()) as PrescriptionRow[];
-    setPrescriptions(Array.isArray(rows) ? rows : []);
+    const payload = (await res.json()) as
+      | PrescriptionRow[]
+      | { rows?: PrescriptionRow[]; prescriptions?: PrescriptionRow[] };
+    const rows = Array.isArray(payload)
+      ? payload
+      : Array.isArray(payload.rows)
+        ? payload.rows
+        : Array.isArray(payload.prescriptions)
+          ? payload.prescriptions
+          : [];
+    setPrescriptions(rows);
   }, []);
 
   const loadOrders = useCallback(async () => {

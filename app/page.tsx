@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
@@ -275,10 +275,17 @@ export default function StorefrontPage() {
       if (cleanRx) {
         const rxRes = await fetch(`/api/prescriptions/${encodeURIComponent(cleanRx)}`);
         const rxJson = await rxRes.json().catch(() => ({}));
-        if (!rxRes.ok || !rxJson?.prescription) {
+        const rxRecord = rxJson?.prescription ?? rxJson;
+        if (!rxRes.ok || !rxRecord?.id) {
           throw new Error(rxJson?.error || 'Prescription verification failed.');
         }
-        prescriptionId = rxJson.prescription.id ?? null;
+        if (rxRecord.status === 'DISPENSED') {
+          throw new Error(`${cleanRx} was already dispensed (${rxRecord.dispensed_order_ref || 'used'}).`);
+        }
+        if (rxRecord.status !== 'APPROVED') {
+          throw new Error(`${cleanRx} is currently ${rxRecord.status}. Awaiting pharmacist approval.`);
+        }
+        prescriptionId = rxRecord.id;
       }
 
       const orderRef = `RUK-${Math.floor(1000 + Math.random() * 8999)}`;
@@ -304,6 +311,7 @@ export default function StorefrontPage() {
             delivery_zone: 'ZARIA_RAPID',
             delivery_fee: Number(deliveryFee || 1000),
             delivery_otp: otp,
+            rx_code: cleanRx || null,
           },
           items: cart.map((c) => ({
             product_id: c.product.id,
