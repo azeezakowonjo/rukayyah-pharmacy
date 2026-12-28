@@ -39,8 +39,9 @@ export default function PharmacistPortalPage() {
       const data = (await res.json()) as {
         userEmail?: string;
         prescriptions?: PrescriptionRow[];
+        rows?: PrescriptionRow[];
       };
-      const rows = Array.isArray(data.prescriptions) ? data.prescriptions : [];
+      const rows = Array.isArray(data.prescriptions) ? data.prescriptions : Array.isArray(data.rows) ? data.rows : [];
       const pending = rows.filter((r) => {
         const st = String(r.status || 'PENDING_REVIEW').trim().toUpperCase();
         return st === 'PENDING' || st === 'PENDING_REVIEW';

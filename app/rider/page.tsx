@@ -41,7 +41,8 @@ const formatNaira = (amount: number) =>
   '\u20A6' + Number(amount || 0).toLocaleString('en-NG', { minimumFractionDigits: 2 });
 
 const getLagosDayKey = (value?: string | null) => {
-  const d = value ? new Date(value) : new Date();
+  if (!value) return '';
+  const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '';
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Africa/Lagos',
