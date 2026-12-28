@@ -164,6 +164,20 @@ export default function PharmacistAdminPage() {
         .join(' ')
         .toLowerCase();
       return hay.includes(q);
+    }).sort((a, b) => {
+      const rank = (o: (typeof orders)[number]) => {
+        const ch = String(o.channel || '').toUpperCase();
+        const ref = String(o.order_ref || '').toUpperCase();
+        const isWalkIn = ch === 'POS_STORE' || ch === 'WALK_IN' || ref.startsWith('POS-');
+        const pay = String(o.payment_status || '').toUpperCase();
+        const st = String(o.fulfilment_status || 'PENDING_PACKING').toUpperCase();
+        if (!isWalkIn && pay === 'PAID' && st === 'PENDING_PACKING') return 0;
+        if (!isWalkIn && pay === 'PAID') return 1;
+        if (pay === 'PENDING_PAYMENT') return 2;
+        if (pay === 'QUARANTINED') return 3;
+        return 4;
+      };
+      return rank(a) - rank(b);
     });
   }, [orders, orderTab, orderSearch]);
   const loadPrescriptions = useCallback(async () => {
@@ -732,8 +746,22 @@ try {
                     <p className="font-extrabold text-slate-900">
                       ₦{Number(order.total_amount || 0).toLocaleString('en-NG')}
                     </p>
-                    {String(order.payment_status || '').toUpperCase() === 'PAID' &&
-                      String(order.fulfilment_status || 'PENDING_PACKING').toUpperCase() === 'PENDING_PACKING' && (
+                    {(() => {
+                      const ch = String(order.channel || '').toUpperCase();
+                      const ref = String(order.order_ref || '').toUpperCase();
+                      const isWalkIn = ch === 'POS_STORE' || ch === 'WALK_IN' || ref.startsWith('POS-');
+                      const isPaidPending =
+                        String(order.payment_status || '').toUpperCase() === 'PAID' &&
+                        String(order.fulfilment_status || 'PENDING_PACKING').toUpperCase() === 'PENDING_PACKING';
+                      if (!isPaidPending) return null;
+                      if (isWalkIn) {
+                        return (
+                          <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-semibold">
+                            Counter Completed
+                          </span>
+                        );
+                      }
+                      return (
                         <button
                           type="button"
                           onClick={() => void handleSealOrder(order.id, order.order_ref)}
@@ -741,7 +769,8 @@ try {
                         >
                           Seal for Dispatch
                         </button>
-                      )}
+                      );
+                    })()}
                   </div>
                 </div>
               ))}
