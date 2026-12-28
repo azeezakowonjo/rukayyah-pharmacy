@@ -191,8 +191,11 @@ export default function ZariaRiderPage() {
 
   const activeDispatchCount = orders.filter((o) => o.fulfilment_status !== 'DELIVERED').length;
   const deliveredDispatchCount = orders.filter((o) => o.fulfilment_status === 'DELIVERED').length;
-  const dailyRiderTotals = useMemo(() => {
-    const todayKey = getLagosDayKey();
+    const [todayKey, setTodayKey] = useState('');
+  useEffect(() => { setTodayKey(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())); }, []);
+const dailyRiderTotals = useMemo(() => {
+    // Computed client-side via useEffect below
+    const activeTodayKey = todayKey;
     const list = Array.isArray(orders) ? orders : [];
     let deliveredToday = 0;
     let estFeesToday = 0;
@@ -203,7 +206,7 @@ export default function ZariaRiderPage() {
       const status = String(o.fulfilment_status ?? '').toUpperCase();
       const stamp = String(o.delivered_at ?? o.updated_at ?? o.created_at ?? '');
       if (status === 'DELIVERED') {
-        if (!stamp || getLagosDayKey(stamp) === todayKey) {
+        if (!stamp || activeTodayKey && getLagosDayKey(stamp) === activeTodayKey) {
           deliveredToday += 1;
           estFeesToday += getRiderPayoutForOrder(o);
         }
@@ -213,7 +216,7 @@ export default function ZariaRiderPage() {
     }
 
     return { deliveredToday, estFeesToday, remainingStops };
-  }, [orders]);
+  }, [orders, todayKey]);
   const filteredOrders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return orders.filter((o) => {
