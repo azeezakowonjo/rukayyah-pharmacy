@@ -477,13 +477,13 @@ try {
           <div>
             <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
               <BadgeCheck className="w-4 h-4" />
-              <span>Pharm. Shittu Muhammed Tajudeen (PCN Reg: 023537) Ã¢â‚¬Â¢ Online</span>
+              <span>Pharm. Shittu Muhammed Tajudeen (PCN Reg: 023537) &middot; Online</span>
             </div>
             <h1 className="text-xl font-extrabold text-white mt-0.5">
               Superintendent Pharmacist Control Portal
             </h1>
             <p className="text-xs text-emerald-200/80">
-              Rukayyah Pharmacy Ã¢â‚¬Â¢ 8/9 Sokoto Road, Beside Union Bank, Samaru, Zaria
+              Rukayyah Pharmacy &middot; 8/9 Sokoto Road, Beside Union Bank, Samaru, Zaria
             </p>
           </div>
 
@@ -539,7 +539,7 @@ try {
           {isManager && (<div className="bg-white rounded-2xl border border-slate-200 p-4">
             <p className="text-xs text-slate-500">Paid Gross Sales</p>
             <p className="text-2xl font-extrabold text-slate-900 mt-1">
-              Ã¢â€šÂ¦{paidGrossSales.toLocaleString('en-NG', { minimumFractionDigits: 2 })}
+              &#8358;{paidGrossSales.toLocaleString('en-NG', { minimumFractionDigits: 2 })}
             </p>
           </div>
           )}
@@ -552,7 +552,7 @@ try {
             <p className="text-2xl font-extrabold text-amber-600 mt-1">{pendingRxCount}</p>
           </div>
           <div className="bg-white rounded-2xl border border-slate-200 p-4">
-            <p className="text-xs text-slate-500">Low Stock / Ã¢â€°Â¤90d Expiry</p>
+            <p className="text-xs text-slate-500">Low Stock / &le;90d Expiry</p>
             <p className="text-2xl font-extrabold text-rose-600 mt-1">{lowOrExpiringCount}</p>
           </div>
         </section>
@@ -600,7 +600,7 @@ try {
                 <h2>Prescription Review</h2>
               </div>
               <span className="text-xs text-slate-500 font-semibold">
-                {filteredPrescriptions.length} shown of {prescriptions.length} Ã¢â‚¬Â¢ {pendingRxCount} pending
+                {filteredPrescriptions.length} shown of {prescriptions.length} &middot; {pendingRxCount} pending
               </span>
             </div>
 
@@ -664,7 +664,7 @@ try {
                       </div>
                       <p className="text-slate-700 font-medium">
                         {rx.patient_name}
-                        {rx.patient_phone ? ` Ã¢â‚¬Â¢ ${rx.patient_phone}` : ''}
+                    {rx.patient_phone ? ` \u00B7 ${rx.patient_phone}` : ''}
                       </p>
                       <p className="text-slate-600">
                         Prescriber: {rx.prescriber_name}
@@ -740,13 +740,13 @@ try {
                   <div>
                     <p className="font-mono font-bold text-slate-900">{order.order_ref}</p>
                     <p className="text-slate-500">
-                      {order.channel || 'WEB'} Ã¢â‚¬Â¢ {order.payment_status || 'PENDING_PAYMENT'} Ã¢â‚¬Â¢{' '}
+                      {order.channel || 'WEB'} \u00B7 {order.payment_status || 'PENDING_PAYMENT'} \u00B7{' '}
                       {order.fulfilment_status || 'PENDING'}
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
                     <p className="font-extrabold text-slate-900">
-                      Ã¢â€šÂ¦{Number(order.total_amount || 0).toLocaleString('en-NG')}
+                      &#8358;{Number(order.total_amount || 0).toLocaleString('en-NG')}
                     </p>
                     {(() => {
                       const ch = String(order.channel || '').toUpperCase();
@@ -863,7 +863,7 @@ try {
                     </div>
                     <div className="text-right">
                       <p className="font-extrabold text-emerald-800">
-                        Ã¢â€šÂ¦{(Number(item.selling_price ?? item.retail_price ?? item.unit_price ?? 0) || (Number(item.cost_price ?? 0) * 1.3 + Number(item.cold_chain_fee ?? 0))).toLocaleString('en-NG')}
+                    &#8358;{(Number(item.selling_price ?? item.retail_price ?? item.unit_price ?? 0) || (Number(item.cost_price ?? 0) * 1.3 + Number(item.cold_chain_fee ?? 0))).toLocaleString('en-NG')}
                       </p>
                       <p className="text-slate-500">Qty: {item.stock_qty ?? 0}</p>
                     </div>
