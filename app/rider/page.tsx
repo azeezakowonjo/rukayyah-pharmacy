@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
 import {
@@ -39,6 +39,23 @@ interface RiderOrder {
 
 const formatNaira = (amount: number) =>
   '\u20A6' + Number(amount || 0).toLocaleString('en-NG', { minimumFractionDigits: 2 });
+
+const getLagosDayKey = (value?: string | null) => {
+  const d = value ? new Date(value) : new Date();
+  if (Number.isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Lagos',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d);
+};
+
+const getRiderPayoutForOrder = (order: Record<string, unknown>) => {
+  const fee = Number(order.delivery_fee);
+  const baseFee = Number.isFinite(fee) && fee > 0 ? fee : 1000;
+  return Math.round(baseFee * 0.7);
+};
 
 export default function ZariaRiderPage() {
   const [orders, setOrders] = useState<RiderOrder[]>([]);
@@ -173,6 +190,29 @@ export default function ZariaRiderPage() {
 
   const activeDispatchCount = orders.filter((o) => o.fulfilment_status !== 'DELIVERED').length;
   const deliveredDispatchCount = orders.filter((o) => o.fulfilment_status === 'DELIVERED').length;
+  const dailyRiderTotals = useMemo(() => {
+    const todayKey = getLagosDayKey();
+    const list = Array.isArray(orders) ? orders : [];
+    let deliveredToday = 0;
+    let estFeesToday = 0;
+    let remainingStops = 0;
+
+    for (const rawOrder of list) {
+      const o = rawOrder as unknown as Record<string, unknown>;
+      const status = String(o.fulfilment_status ?? '').toUpperCase();
+      const stamp = String(o.delivered_at ?? o.updated_at ?? o.created_at ?? '');
+      if (status === 'DELIVERED') {
+        if (!stamp || getLagosDayKey(stamp) === todayKey) {
+          deliveredToday += 1;
+          estFeesToday += getRiderPayoutForOrder(o);
+        }
+      } else if (!['CANCELLED', 'QUARANTINED'].includes(status)) {
+        remainingStops += 1;
+      }
+    }
+
+    return { deliveredToday, estFeesToday, remainingStops };
+  }, [orders]);
   const filteredOrders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return orders.filter((o) => {
@@ -274,6 +314,21 @@ export default function ZariaRiderPage() {
             <strong>PCN GDP Chain-of-Custody:</strong> Only Zaria Rapid orders signed off and tamper-sealed by the Superintendent Pharmacist in <strong>/admin</strong> appear here. All orders are <strong>100% Prepaid</strong>—do not collect cash from customers.
           </p>
         </div>
+          {/* Portal-safe Daily Running Totals (No Pay on Delivery) */}
+          <div className="grid grid-cols-3 gap-2 mb-3">
+            <div className="rounded-xl border border-slate-200 bg-white p-3">
+              <p className="text-[11px] font-medium text-slate-500">Delivered Today</p>
+              <p className="text-lg font-extrabold text-slate-900">{dailyRiderTotals.deliveredToday}</p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-3">
+              <p className="text-[11px] font-medium text-slate-500">Est. Fees Today</p>
+              <p className="text-lg font-extrabold text-emerald-800">{formatNaira(dailyRiderTotals.estFeesToday)}</p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-3">
+              <p className="text-[11px] font-medium text-slate-500">Remaining Stops</p>
+              <p className="text-lg font-extrabold text-slate-900">{dailyRiderTotals.remainingStops}</p>
+            </div>
+          </div>
 
         {/* DISPATCH QUEUE */}
         {loading ? (
