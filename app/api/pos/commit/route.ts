@@ -48,6 +48,58 @@ export async function POST(req: NextRequest) {
       p_order_ref: orderRef,
       p_customer_phone: phoneForRx,
     });
+    const { data: rxMeta } = await supabase
+      .from('prescriptions')
+      .select('rx_code, status, bound_product_ids, consumed_by_ref')
+      .eq('rx_code', rxCode)
+      .maybeSingle();
+
+    const itemIds = payload.items
+      .map((i: { productId?: string; product_id?: string }) =>
+        String(i.productId || i.product_id || '').trim()
+      )
+      .filter(Boolean);
+
+    const { data: productRows } = itemIds.length
+      ? await supabase
+          .from('products')
+          .select('id, name, requires_prescription')
+          .in('id', itemIds)
+      : { data: [] as Array<{ id: string; name?: string; requires_prescription?: boolean }> };
+
+    const pomProductIds = (productRows || [])
+      .filter((p) => Boolean(p.requires_prescription))
+      .map((p) => String(p.id));
+
+    const boundIds = Array.isArray(rxMeta?.bound_product_ids)
+      ? rxMeta.bound_product_ids.map((x: unknown) => String(x).trim()).filter(Boolean)
+      : [];
+
+    const hasOverride =
+      Boolean(payload.pharmacistOverride) &&
+      (role === 'PHARMACIST' || role === 'MANAGER') &&
+      String(payload.pharmacistNote || payload.pharmacist_signoff || '').trim().length >= 5;
+
+    if (pomProductIds.length > 0 && boundIds.length > 0) {
+      const unboundPom = pomProductIds.filter((id) => !boundIds.includes(id));
+      if (unboundPom.length > 0 && !hasOverride) {
+        return NextResponse.json(
+          {
+            error: 'Prescription code does not cover one or more POM items in this basket.',
+            rx_code: rxCode,
+            unbound_product_ids: unboundPom,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
+    if (rxMeta?.consumed_by_ref && rxMeta.consumed_by_ref !== orderRef && !hasOverride) {
+      return NextResponse.json(
+        { error: 'Prescription code has already been consumed by another order.', rx_code: rxCode },
+        { status: 409 }
+      );
+    }
 
     if (rxError) {
       return NextResponse.json(

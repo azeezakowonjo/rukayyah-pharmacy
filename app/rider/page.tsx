@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
 import {
@@ -81,7 +81,7 @@ export default function ZariaRiderPage() {
       if (res.ok) {
         const data = await res.json();
         const rows = Array.isArray(data.orders) ? data.orders : [];
-        const allowed = new Set(['SEALED_READY', 'READY_FOR_PICKUP', 'OUT_FOR_DELIVERY', 'DELIVERED']);
+        const allowed = new Set(['DISPENSED', 'SEALED_READY', 'READY_FOR_PICKUP', 'OUT_FOR_DELIVERY', 'DELIVERED']);
         setOrders(
           rows.filter(
             (o: any) =>
@@ -120,7 +120,7 @@ export default function ZariaRiderPage() {
         tamper_seal_code: 'SEAL-8492',
         total_amount: 15500,
         fulfilment_status: 'READY_FOR_PICKUP',
-        delivery_otp: '4829',
+        delivery_otp: null,
         created_at: new Date().toISOString()
       }
     ]);
@@ -428,7 +428,7 @@ const dailyRiderTotals = useMemo(() => {
                   </div>
                 </div>
 
-                {(job.fulfilment_status === 'SEALED_READY' || job.fulfilment_status === 'READY_FOR_PICKUP') && (
+                {(job.fulfilment_status === 'DISPENSED' || job.fulfilment_status === 'SEALED_READY' || job.fulfilment_status === 'READY_FOR_PICKUP') && (
                   <button
                     type="button"
                     onClick={() => handleStartDelivery(job)}
@@ -486,3 +486,5 @@ const dailyRiderTotals = useMemo(() => {
     </div>
   );
 }
+
+

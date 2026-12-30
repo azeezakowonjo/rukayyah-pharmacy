@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { Search, ShoppingCart, Trash2, ShieldCheck, AlertCircle } from 'lucide-react';
@@ -197,6 +197,7 @@ export default function PosPage() {
     try {
       const res = await fetch('/api/pos/commit', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           customerName: customerName.trim() || 'Walk-in Counter Sale',
@@ -336,7 +337,7 @@ export default function PosPage() {
               />
             </div>
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Unit Price (₦) — Locked</label>
+              <label className="block font-bold text-slate-700 mb-1">Unit Price (?) — Locked</label>
               <div
                 aria-readonly="true"
                 className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-100 font-semibold text-slate-800 select-none"

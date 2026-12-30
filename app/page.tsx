@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import {
   Search,
@@ -83,6 +83,32 @@ export default function StorefrontPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [cart, setCart] = useState<{ product: Product; qty: number }[]>([]);
+  const cartHydratedRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || cartHydratedRef.current) return;
+    cartHydratedRef.current = true;
+    try {
+      const saved = window.localStorage.getItem('rukayyah_cart_snapshot_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setCart(parsed);
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !cartHydratedRef.current) return;
+    try {
+      window.localStorage.setItem('rukayyah_cart_snapshot_v1', JSON.stringify(cart));
+    } catch {
+      // ignore storage errors
+    }
+  }, [cart]);
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
 
   const [deliveryZone, setDeliveryZone] = useState<'ZARIA_RAPID' | 'NORTHERN_SAME_DAY'>('ZARIA_RAPID');
@@ -95,6 +121,19 @@ export default function StorefrontPage() {
   const [rxStatus, setRxStatus] = useState<RxLookupStatus>('IDLE');
   const [rxMessage, setRxMessage] = useState('');
   const [verifiedPrescriptionId, setVerifiedPrescriptionId] = useState<string | null>(null);
+  const [resumedRxCode, setResumedRxCode] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const rxFromUrl = (params.get('rx') || '').trim().toUpperCase();
+    if (!rxFromUrl) return;
+    setRxCodeInput(rxFromUrl);
+    setResumedRxCode(rxFromUrl);
+    if (cart.length > 0) {
+      setCartDrawerOpen(true);
+    }
+  }, [cart.length]);
 
   const [paymentGateway, setPaymentGateway] = useState<'PAYSTACK' | 'FLUTTERWAVE'>('PAYSTACK');
   const [submitting, setSubmitting] = useState(false);
@@ -257,7 +296,7 @@ export default function StorefrontPage() {
       return { ok: false, prescriptionId: null, message: msg };
     }
 
-    const msg = `Approved (${cleanRx}) — eligible for POM checkout.`;
+    const msg = `Approved (${cleanRx}) â€” eligible for POM checkout.`;
     setRxStatus('APPROVED');
     setRxMessage(msg);
     setVerifiedPrescriptionId(data.id);
@@ -416,6 +455,20 @@ export default function StorefrontPage() {
             </div>
           </div>
 
+          {resumedRxCode && (
+            <div className="w-full mb-2.5 px-4 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs flex flex-wrap items-center justify-between gap-2">
+              <span>
+                Resuming with prescription <strong className="font-mono">{resumedRxCode}</strong>. Add items or open checkout to verify.
+              </span>
+              <button
+                type="button"
+                onClick={() => setCartDrawerOpen(true)}
+                className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold"
+              >
+                Open Checkout
+              </button>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <Link
               href="/prescription"
@@ -486,7 +539,7 @@ export default function StorefrontPage() {
                   <div className="min-w-0">
                     <div className="text-sm font-bold text-slate-900 truncate">{item.product.name}</div>
                     <div className="text-xs text-slate-500">
-                      ₦{Number(item.product.retail_price).toLocaleString('en-NG')} × {item.qty}
+                      ₦{Number(item.product.retail_price).toLocaleString('en-NG')} Ã— {item.qty}
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -699,7 +752,7 @@ export default function StorefrontPage() {
                       <div className="min-w-0">
                         <p className="font-bold text-slate-900 truncate">{item.product.name}</p>
                         <p className="text-slate-500">
-                          {item.qty} × {formatNaira(item.product.retail_price)}
+                          {item.qty} Ã— {formatNaira(item.product.retail_price)}
                         </p>
                       </div>
                       <div className="flex items-center gap-1.5">
@@ -927,3 +980,5 @@ export default function StorefrontPage() {
     </div>
   );
 }
+
+

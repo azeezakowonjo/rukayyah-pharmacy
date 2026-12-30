@@ -1,4 +1,4 @@
-import { getAuthContext, stripFinancialFields } from '@/lib/authz';
+﻿import { getAuthContext, stripFinancialFields } from '@/lib/authz';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
@@ -176,25 +176,37 @@ if (rxCode) {
       ''
   ).trim() || null;
 
-  const { data: claimedRx, error: rxError } = await supabase.rpc('claim_prescription_code', {
-    p_rx_code: rxCode,
-    p_order_ref: orderRef,
-    p_customer_phone: customerPhone,
-  });
+  const { data: existingRx } = await supabase
+    .from('prescriptions')
+    .select('id, status, dispensed_order_ref')
+    .eq('rx_code', rxCode)
+    .maybeSingle();
 
-  if (rxError || !Array.isArray(claimedRx) || claimedRx.length === 0) {
-    await supabase.from('order_items').delete().eq('order_id', createdOrder.id);
-    await supabase.from('orders').delete().eq('id', createdOrder.id);
-    return NextResponse.json(
-      {
-        error:
-          rxError?.message ||
-          'Prescription code is invalid, not APPROVED, expired, phone-mismatched, or already used on another order.',
-        code: rxError?.code ?? 'RX_CLAIM_CONFLICT',
-        rx_code: rxCode,
-      },
-      { status: 409 }
-    );
+  const alreadyLinkedToThisOrder =
+    existingRx?.status === 'APPROVED' &&
+    String(existingRx.dispensed_order_ref || '').trim() === orderRef;
+
+  if (!alreadyLinkedToThisOrder) {
+    const { data: claimedRx, error: rxError } = await supabase.rpc('claim_prescription_code', {
+      p_rx_code: rxCode,
+      p_order_ref: orderRef,
+      p_customer_phone: customerPhone,
+    });
+
+    if (rxError || !Array.isArray(claimedRx) || claimedRx.length === 0) {
+      await supabase.from('order_items').delete().eq('order_id', createdOrder.id);
+      await supabase.from('orders').delete().eq('id', createdOrder.id);
+      return NextResponse.json(
+        {
+          error:
+            rxError?.message ||
+            'Prescription code is invalid, not APPROVED, expired, phone-mismatched, or already used on another order.',
+          code: rxError?.code ?? 'RX_CLAIM_CONFLICT',
+          rx_code: rxCode,
+        },
+        { status: 409 }
+      );
+    }
   }
 }
 
@@ -211,4 +223,5 @@ const message = err instanceof Error ? err.message : 'Unexpected order error';
 return NextResponse.json({ error: message }, { status: 500 });
 }
 }
+
 

@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useState } from 'react';
 import {
@@ -46,7 +46,7 @@ function buildDraftNote(params: {
   notes: string;
 }) {
   const lines = [
-    'RUKAYYAH PHARMACY — PHARMACIST DRAFT NOTE',
+    'RUKAYYAH PHARMACY â€” PHARMACIST DRAFT NOTE',
     `RX Code: ${params.rxCode}`,
     `Patient: ${params.patientName} (${params.patientPhone})`,
     `Prescriber: ${params.prescriberName} (${params.prescriberRegNo})`,
@@ -269,7 +269,7 @@ export default function PrescriptionUploadPage() {
           <div className="flex items-center gap-2 font-bold text-emerald-300">
             <BadgeCheck className="w-4 h-4 shrink-0" />
             <span>
-              Supt. Pharmacist: Pharm. Shittu Muhammed Tajudeen (PCN Reg: 023537 • Licence: KAD20261BD45)
+              Supt. Pharmacist: Pharm. Shittu Muhammed Tajudeen (PCN Reg: 023537 â€¢ Licence: KAD20261BD45)
             </span>
           </div>
           <a
@@ -400,7 +400,7 @@ export default function PrescriptionUploadPage() {
                   href="/admin"
                   className="px-3.5 py-2 rounded-xl bg-slate-900 text-white font-bold"
                 >
-                  Open Admin to Approve →
+                  Open Admin to Approve â†’
                 </a>
                 <a
                   href="/"
@@ -576,6 +576,14 @@ export default function PrescriptionUploadPage() {
                     <span className="font-extrabold text-emerald-800">{lookupResult.status}</span>
                   </p>
                   <p className="text-[11px] text-slate-500">Valid until: {lookupResult.expires_at}</p>
+                  {lookupResult.status === 'APPROVED' && (
+                    <a
+                      href={`/?rx=${encodeURIComponent(lookupResult.rx_code)}`}
+                      className="mt-2 inline-flex items-center justify-center w-full py-2 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold"
+                    >
+                      Resume Checkout with {lookupResult.rx_code}
+                    </a>
+                  )}
                 </>
               )}
             </div>

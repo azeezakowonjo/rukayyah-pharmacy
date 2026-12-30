@@ -3,8 +3,10 @@ import { getAuthContext, requireRoles } from '@/lib/authz';
 import { createClient } from '@supabase/supabase-js';
 
 const ALLOWED_TRANSITIONS: Record<string, string[]> = {
-  PENDING_PACKING: ['SEALED_READY', 'READY_FOR_PICKUP'],
-  AWAITING_PACKING: ['SEALED_READY', 'READY_FOR_PICKUP'],
+  PENDING_DISPENSING: ['DISPENSED', 'SEALED_READY', 'READY_FOR_PICKUP'],
+  PENDING_PACKING: ['DISPENSED', 'SEALED_READY', 'READY_FOR_PICKUP'],
+  AWAITING_PACKING: ['DISPENSED', 'SEALED_READY', 'READY_FOR_PICKUP'],
+  DISPENSED: ['OUT_FOR_DELIVERY', 'DELIVERED'],
   READY_FOR_PICKUP: ['OUT_FOR_DELIVERY'],
   SEALED_READY: ['OUT_FOR_DELIVERY'],
   OUT_FOR_DELIVERY: ['DELIVERED'],
@@ -113,7 +115,7 @@ export async function PATCH(
       }
     }
 
-    const gatedStatuses = new Set(['SEALED_READY', 'OUT_FOR_DELIVERY', 'DELIVERED']);
+    const gatedStatuses = new Set(['DISPENSED', 'SEALED_READY', 'OUT_FOR_DELIVERY', 'DELIVERED']);
     const rxGatedStatuses = new Set(['SEALED_READY', 'READY_FOR_PICKUP', 'OUT_FOR_DELIVERY']);
     if (rxGatedStatuses.has(nextStatus) && existing.prescription_id) {
       const rxRef = String(existing.prescription_id).trim();
@@ -206,5 +208,7 @@ export async function PATCH(
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
+
+
 
 

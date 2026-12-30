@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 import { CreateAdminModal } from '@/components/CreateAdminModal';
 import { applyMarkup, resolveRetailPrice } from '@/lib/pricing';
 
@@ -23,6 +23,7 @@ import {
   Share2,
 } from 'lucide-react';
 import { buildPrescriptionWhatsAppUrl } from '@/lib/prescriptionShare';
+import AdminUserProvisioner from '@/components/AdminUserProvisioner';
 
 const supabaseUrl =
   typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_SUPABASE_URL
@@ -477,10 +478,10 @@ try {
           <div>
             <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
               <BadgeCheck className="w-4 h-4" />
-              <span>Pharm. Shittu Muhammed Tajudeen (PCN Reg: 023537) &middot; Online</span>
+              {sessionRole !== 'MANAGER' && (<span>Pharm. Shittu Muhammed Tajudeen (PCN Reg: 023537) &middot; Online</span>)}
             </div>
             <h1 className="text-xl font-extrabold text-white mt-0.5">
-              Superintendent Pharmacist Control Portal
+              {sessionRole === 'MANAGER' ? 'Manager Control Portal' : sessionRole === 'STAFF' ? 'Counter & POS Control Portal' : sessionRole === 'RIDER' ? 'Dispatch Rider Portal' : 'Superintendent Pharmacist Control Portal'}
             </h1>
             <p className="text-xs text-emerald-200/80">
               Rukayyah Pharmacy &middot; 8/9 Sokoto Road, Beside Union Bank, Samaru, Zaria
@@ -896,10 +897,23 @@ try {
             }}
           />
         )}
-      </main>
+      
+      <section className="mt-8 space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-lg bg-emerald-900 px-3 py-1.5 text-sm font-medium text-white">
+            Staff &amp; Users
+          </span>
+          <span className="text-xs text-slate-500">
+            Manager-only provisioning (preserves Pharmacist, POS, and Rider role gates)
+          </span>
+        </div>
+        <AdminUserProvisioner />
+      </section>
+    </main>
     </div>
   );
 }
+
 
 
 

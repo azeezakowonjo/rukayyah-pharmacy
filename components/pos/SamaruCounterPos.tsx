@@ -68,7 +68,7 @@ if (basket.some((l) => l.product.requiresRx || l.product.pcn24InStoreOnly) && !r
 setSubmitting(true);
 try {
   const res = await fetch("/api/pos/commit", {
-    method: "POST", headers: { "Content-Type": "application/json" },
+    method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ surface, paymentGateway, paymentReference: ref, pharmacistNote: pharmacistNote.trim() || "On-site Rx check", rx_code: rxCode.trim().toUpperCase() || undefined, items: basket.map((l) => ({ productId: l.product.id, quantity: l.quantity })) }),
   });
   const data = await res.json();

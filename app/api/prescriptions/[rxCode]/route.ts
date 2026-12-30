@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+﻿import { NextRequest, NextResponse } from 'next/server';
 import { getAuthContext, requireRoles } from '@/lib/authz';
 import { createClient } from '@supabase/supabase-js';
 
@@ -95,5 +95,36 @@ export async function PATCH(
     return NextResponse.json({ error: 'Prescription not found.' }, { status: 404 });
   }
 
-  return NextResponse.json({ ok: true, prescription: data });
+  let linkedOrderId: string | null = null;
+
+  if (nextStatus === 'APPROVED') {
+    const orderRef = String(data.dispensed_order_ref || '').trim();
+
+    if (orderRef) {
+      const { data: existingOrder } = await supabase
+        .from('orders')
+        .select('id, prescription_id, rider_id')
+        .or(`order_ref.eq.${orderRef},id.eq.${orderRef}`)
+        .maybeSingle();
+
+      if (existingOrder) {
+        linkedOrderId = existingOrder.id;
+        const patchFields: Record<string, string> = {};
+        if (!existingOrder.prescription_id && data.id) {
+          patchFields.prescription_id = data.id;
+        }
+        patchFields.rx_code = data.rx_code || cleanCode;
+        patchFields.rx_status = 'APPROVED';
+        if (Object.keys(patchFields).length > 0) {
+          await supabase
+            .from('orders')
+            .update(patchFields)
+            .eq('id', existingOrder.id);
+        }
+      }
+    }
+  }
+
+  return NextResponse.json({ ok: true, prescription: data, linked_order_id: linkedOrderId });
 }
+

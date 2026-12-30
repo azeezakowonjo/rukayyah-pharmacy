@@ -14,6 +14,7 @@ function VerifyContent() {
   const searchParams = useSearchParams();
   const reference = (searchParams.get('reference') || searchParams.get('trxref') || '').trim();
   const [state, setState] = useState<VerifyState>({ phase: 'idle' });
+  useEffect(() => { if (state.phase === 'paid' && typeof window !== 'undefined') { window.localStorage.removeItem('rukayyah_cart_snapshot_v1'); } }, [state.phase]);
 
   useEffect(() => {
     if (!reference) return;
@@ -89,3 +90,4 @@ export default function CheckoutVerifyPage() {
     </Suspense>
   );
 }
+
