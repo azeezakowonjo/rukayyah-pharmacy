@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
@@ -296,7 +296,7 @@ export default function StorefrontPage() {
       return { ok: false, prescriptionId: null, message: msg };
     }
 
-    const msg = `Approved (${cleanRx}) â€” eligible for POM checkout.`;
+    const msg = `Approved (${cleanRx}) — eligible for POM checkout.`;
     setRxStatus('APPROVED');
     setRxMessage(msg);
     setVerifiedPrescriptionId(data.id);
@@ -539,7 +539,7 @@ export default function StorefrontPage() {
                   <div className="min-w-0">
                     <div className="text-sm font-bold text-slate-900 truncate">{item.product.name}</div>
                     <div className="text-xs text-slate-500">
-                      ₦{Number(item.product.retail_price).toLocaleString('en-NG')} Ã— {item.qty}
+                      ₦{Number(item.product.retail_price).toLocaleString('en-NG')} × {item.qty}
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -752,7 +752,7 @@ export default function StorefrontPage() {
                       <div className="min-w-0">
                         <p className="font-bold text-slate-900 truncate">{item.product.name}</p>
                         <p className="text-slate-500">
-                          {item.qty} Ã— {formatNaira(item.product.retail_price)}
+                          {item.qty} × {formatNaira(item.product.retail_price)}
                         </p>
                       </div>
                       <div className="flex items-center gap-1.5">
@@ -980,5 +980,7 @@ export default function StorefrontPage() {
     </div>
   );
 }
+
+
 
 
