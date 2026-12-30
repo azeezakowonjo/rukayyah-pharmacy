@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
       paid_at: new Date().toISOString(),
     })
     .eq('payment_reference', reference)
-    .select('id, order_ref, payment_status')
+    .select('id, order_ref, payment_status, rx_code, prescription_id')
     .maybeSingle();
 
   if (!order && !updateErr && orderRefCandidate) {
@@ -72,7 +72,7 @@ export async function POST(req: NextRequest) {
         paid_at: new Date().toISOString(),
       })
       .eq('order_ref', orderRefCandidate)
-      .select('id, order_ref, payment_status')
+      .select('id, order_ref, payment_status, rx_code, prescription_id')
       .maybeSingle();
     order = fallback.data;
     updateErr = fallback.error;
@@ -90,5 +90,26 @@ export async function POST(req: NextRequest) {
     stockResult = rpcErr ? { error: rpcErr.message } : rpcData;
   }
 
-  return NextResponse.json({ ok: true, reference, order, stock: stockResult });
+  let rxFinalized: unknown = null;
+  if (order?.id) {
+    let rxCodeToFinalize = String(order.rx_code || '').trim();
+    if (!rxCodeToFinalize && order.prescription_id) {
+      const { data: rxRow } = await supabase
+        .from('prescriptions')
+        .select('rx_code')
+        .eq('id', order.prescription_id)
+        .maybeSingle();
+      rxCodeToFinalize = String(rxRow?.rx_code || '').trim();
+    }
+    if (rxCodeToFinalize && order.order_ref) {
+      const { data: rxData, error: rxErr } = await supabase.rpc('finalize_prescription_dispensed', {
+        p_rx_code: rxCodeToFinalize,
+        p_order_ref: order.order_ref,
+      });
+      rxFinalized = rxErr ? { error: rxErr.message } : rxData;
+    }
+  }
+
+  return NextResponse.json({ ok: true, reference, order, stock: stockResult, rx: rxFinalized });
 }
+

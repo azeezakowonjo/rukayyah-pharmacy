@@ -1,4 +1,4 @@
-﻿import { getAuthContext, stripFinancialFields } from '@/lib/authz';
+import { getAuthContext, stripFinancialFields } from '@/lib/authz';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
@@ -187,7 +187,7 @@ if (rxCode) {
     String(existingRx.dispensed_order_ref || '').trim() === orderRef;
 
   if (!alreadyLinkedToThisOrder) {
-    const { data: claimedRx, error: rxError } = await supabase.rpc('claim_prescription_code', {
+    const { data: claimedRx, error: rxError } = await supabase.rpc('reserve_prescription_code', {
       p_rx_code: rxCode,
       p_order_ref: orderRef,
       p_customer_phone: customerPhone,
@@ -223,5 +223,6 @@ const message = err instanceof Error ? err.message : 'Unexpected order error';
 return NextResponse.json({ error: message }, { status: 500 });
 }
 }
+
 
 

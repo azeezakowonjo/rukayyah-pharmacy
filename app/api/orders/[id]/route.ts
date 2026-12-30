@@ -1,4 +1,4 @@
-﻿import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { getAuthContext, requireRoles } from '@/lib/authz';
 import { createClient } from '@supabase/supabase-js';
 
@@ -138,6 +138,12 @@ export async function PATCH(
       );
     }
 
+if (nextStatus === 'SEALED_READY' && !['MANAGER', 'PHARMACIST'].includes(role)) {
+  return NextResponse.json({ error: 'Forbidden: pharmacist or manager seal required.' }, { status: 403 });
+}
+if (nextStatus === 'SEALED_READY' && String(existing.payment_status || '').toUpperCase() !== 'PAID') {
+  return NextResponse.json({ error: 'Order must be PAID before sealing for dispatch.' }, { status: 409 });
+}
     const allowed = ALLOWED_TRANSITIONS[existing.fulfilment_status] || [];
     if (!allowed.includes(nextStatus)) {
       return NextResponse.json(

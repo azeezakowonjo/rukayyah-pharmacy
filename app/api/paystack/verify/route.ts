@@ -65,7 +65,7 @@ export async function GET(req: NextRequest) {
         paid_at: new Date().toISOString(),
       })
       .eq('payment_reference', reference)
-      .select('id, order_ref, payment_status, fulfilment_status, total_amount')
+      .select('id, order_ref, payment_status, fulfilment_status, total_amount, rx_code, prescription_id')
       .maybeSingle();
 
     if (!order && !updateErr && orderRefCandidate) {
@@ -77,7 +77,7 @@ export async function GET(req: NextRequest) {
           paid_at: new Date().toISOString(),
         })
         .eq('order_ref', orderRefCandidate)
-        .select('id, order_ref, payment_status, fulfilment_status, total_amount')
+        .select('id, order_ref, payment_status, fulfilment_status, total_amount, rx_code, prescription_id')
         .maybeSingle();
       order = fallback.data;
       updateErr = fallback.error;
@@ -95,9 +95,30 @@ export async function GET(req: NextRequest) {
       stockResult = rpcErr ? { error: rpcErr.message } : rpcData;
     }
 
+    let rxFinalized: unknown = null;
+    if (order?.id) {
+      let rxCodeToFinalize = String(order.rx_code || '').trim();
+      if (!rxCodeToFinalize && order.prescription_id) {
+        const { data: rxRow } = await supabase
+          .from('prescriptions')
+          .select('rx_code')
+          .eq('id', order.prescription_id)
+          .maybeSingle();
+        rxCodeToFinalize = String(rxRow?.rx_code || '').trim();
+      }
+      if (rxCodeToFinalize && order.order_ref) {
+        const { data: rxData, error: rxErr } = await supabase.rpc('finalize_prescription_dispensed', {
+          p_rx_code: rxCodeToFinalize,
+          p_order_ref: order.order_ref,
+        });
+        rxFinalized = rxErr ? { error: rxErr.message } : rxData;
+      }
+    }
+
     return NextResponse.json({
       ok: true,
       status: txStatus,
+      rx: rxFinalized,
       reference,
       order,
       stock: stockResult,
@@ -107,3 +128,4 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, error: message }, { status: 500 });
   }
 }
+

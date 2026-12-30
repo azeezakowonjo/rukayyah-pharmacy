@@ -13,6 +13,17 @@ type PrescriptionRow = {
   created_at?: string | null;
 };
 
+type SealOrderRow = {
+  id: string;
+  order_ref?: string | null;
+  channel?: string | null;
+  delivery_zone?: string | null;
+  payment_status?: string | null;
+  fulfilment_status?: string | null;
+  prescription_id?: string | null;
+  created_at?: string | null;
+};
+
 export default function PharmacistPortalPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -22,6 +33,8 @@ export default function PharmacistPortalPage() {
   const [busyRx, setBusyRx] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [sealOrders, setSealOrders] = useState<SealOrderRow[]>([]);
+  const [sealingOrderId, setSealingOrderId] = useState<string | null>(null);
 
   const loadQueue = useCallback(async () => {
     setLoading(true);
@@ -48,6 +61,30 @@ export default function PharmacistPortalPage() {
       });
       if (data.userEmail) setAuthedUser(data.userEmail);
       setItems(pending);
+
+      const ordersRes = await fetch('/api/orders', {
+        cache: 'no-store',
+        credentials: 'include',
+      });
+      if (ordersRes.ok) {
+        const ordersData = (await ordersRes.json()) as {
+          orders?: SealOrderRow[];
+          rows?: SealOrderRow[];
+        };
+        const orderRows = Array.isArray(ordersData.orders)
+          ? ordersData.orders
+          : Array.isArray(ordersData.rows)
+            ? ordersData.rows
+            : [];
+        const awaitingSeal = orderRows.filter((o) => {
+          const pay = String(o.payment_status || '').trim().toUpperCase();
+          const st = String(o.fulfilment_status || 'PENDING_PACKING').trim().toUpperCase();
+          return pay === 'PAID' && ['PENDING_PACKING', 'AWAITING_PACKING', 'PENDING_DISPENSING'].includes(st);
+        });
+        setSealOrders(awaitingSeal);
+      } else {
+        setSealOrders([]);
+      }
     } catch {
       setMessage('Unable to load pending prescriptions.');
     } finally {
@@ -123,6 +160,30 @@ export default function PharmacistPortalPage() {
       setMessage('Network error saving prescription decision.');
     } finally {
       setBusyRx(null);
+    }
+  }
+
+  async function handleSealOrder(orderId: string) {
+    setSealingOrderId(orderId);
+    setMessage(null);
+    try {
+      const res = await fetch('/api/orders/' + encodeURIComponent(orderId), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ fulfilment_status: 'SEALED_READY' }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setMessage(data.error ?? 'Could not seal order for dispatch.');
+        return;
+      }
+      setMessage('Order sealed and released to dispatch queue.');
+      await loadQueue();
+    } catch {
+      setMessage('Network error sealing order for dispatch.');
+    } finally {
+      setSealingOrderId(null);
     }
   }
 
@@ -206,7 +267,52 @@ export default function PharmacistPortalPage() {
         </div>
       )}
 
+        <section className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4">
+    <div className="flex items-center justify-between">
+      <div>
+        <h2 className="text-sm font-extrabold text-slate-900">Seal &amp; Dispatch Queue</h2>
+        <p className="text-xs text-slate-500">Paid orders awaiting pharmacist seal before rider pickup.</p>
+      </div>
+      <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
+        {sealOrders.length} ready to seal
+      </span>
+    </div>
+    {sealOrders.length === 0 ? (
+      <p className="rounded-xl border border-slate-100 bg-slate-50 p-4 text-center text-xs text-slate-500">
+        No paid orders awaiting Seal &amp; Dispatch.
+      </p>
+    ) : (
       <div className="space-y-2">
+        {sealOrders.map((ord) => {
+          const isSealing = sealingOrderId === ord.id;
+          return (
+            <div
+              key={ord.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3"
+            >
+              <div>
+                <p className="font-mono text-xs font-bold text-slate-900">
+                  {ord.order_ref || ord.id}
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  {(ord.channel || 'WEB')} · {(ord.delivery_zone || 'STANDARD')} · {(ord.fulfilment_status || 'PENDING_PACKING')}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={isSealing}
+                onClick={() => void handleSealOrder(ord.id)}
+                className="rounded-xl bg-emerald-800 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-emerald-900 disabled:opacity-50"
+              >
+                {isSealing ? 'Sealing...' : 'Seal for Dispatch'}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    )}
+  </section>
+<div className="space-y-2">
         {items.length === 0 ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
             No pending prescriptions awaiting approval.

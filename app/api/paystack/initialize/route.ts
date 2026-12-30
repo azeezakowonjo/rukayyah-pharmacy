@@ -1,4 +1,4 @@
-﻿import { NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
 function getServiceClient() {
@@ -42,14 +42,27 @@ export async function POST(req: Request) {
         if (pomIds.length > 0) {
           let rxOk = false;
           if (order.prescription_id || order.rx_code) {
-            const q = supabase.from('prescriptions').select('id, status, bound_product_ids');
+            const q = supabase.from('prescriptions').select('id, status, bound_product_ids, reserved_order_ref, dispensed_order_ref');
             const { data: rx } = order.prescription_id
               ? await q.eq('id', order.prescription_id).maybeSingle()
               : await q.eq('rx_code', String(order.rx_code).trim().toUpperCase()).maybeSingle();
 
             const bound = Array.isArray(rx?.bound_product_ids) ? rx.bound_product_ids : [];
             const coversAll = bound.length === 0 || pomIds.every((id) => bound.includes(id));
-            rxOk = Boolean(rx && rx.status === 'APPROVED' && coversAll);
+            const reservedMatch =
+              !rx?.reserved_order_ref ||
+              String(rx.reserved_order_ref).trim() === String(order.id).trim();
+            const notDispensed = !rx?.dispensed_order_ref;
+            rxOk = Boolean(rx && rx.status === 'APPROVED' && coversAll && reservedMatch && notDispensed);
+            if (!rxOk) {
+              const rxCodeToRelease = String(order.rx_code || '').trim();
+              if (rxCodeToRelease && notDispensed) {
+                await supabase.rpc('release_prescription_reservation', {
+                  p_rx_code: rxCodeToRelease,
+                  p_order_ref: String(order.id),
+                });
+              }
+            }
           }
           if (!rxOk) {
             return NextResponse.json(
@@ -104,3 +117,4 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Server error initializing payment' }, { status: 500 });
   }
 }
+
